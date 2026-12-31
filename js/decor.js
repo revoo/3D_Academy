@@ -95,7 +95,7 @@ SOLIDS.forEach((s, n) => { FIGURES['solid' + n] = (g, t) => { for (const [i, j] 
 const round4 = k => floor(k * 4 + .5);
 const SWAY = new Set(['sh-pixel', 'sh-curves', 'sh-shapes', 'sh-space', 'sh-colour', 'sh-motion', 'sh-depth', 'sh-read', 'sh-ladder', 'sh-guess', 'sh-repair', 'sh-blank', 'machine', 'questions', 'looks', 'colour', 'pixels', 'fields', 'cameras', 'textures', 'materials', 'area-lights', 'bottleneck', 'crowds', 'many-lights', 'stutter', 'memory', 'fog', 'screen-space', 'temporal', 'ray-tracing', 'global-illumination', 'visual-maker', 'shadows', 'transparency']);
 
-// ---------- the drawing engine: rotate, project, group lines by colour and strength, add light ----------
+// ---------- the drawing engine: rotate, project, group lines by color and strength, add light ----------
 const sprites = INKS.map(c => { const s = document.createElement('canvas'); s.width = s.height = 64; const x = s.getContext('2d'), r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.16, c); r.addColorStop(.32, c + '66'); r.addColorStop(1, c + '00'); x.fillStyle = r; x.fillRect(0, 0, 64, 64); return s; });
 const figs = new Set(), root = document.documentElement; export const still = () => 'still' in root.dataset; let seen = null; const watch = () => seen ||= new IntersectionObserver(es => es.forEach(e => { e.target.fig.visible = e.isIntersecting; }));
 export class Fig {

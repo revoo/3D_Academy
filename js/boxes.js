@@ -3,7 +3,7 @@ import { INK } from './bench.js';
 import { el, esc } from './ui.js';
 import { burstAt } from './decor.js';
 const pick = a => a[Math.floor(Math.random() * a.length)], mixUp = a => a.map(v => [Math.random(), v]).sort((p, q) => p[0] - q[0]).map(v => v[1]);
-export const INPUTS = { scene: 'A scene', dot: 'One white dot', edge: 'A sharp edge', ramp: 'Dark to light', lines: 'Lines and squares', bars: 'Pure colours', flat: 'Plain grey' };
+export const INPUTS = { scene: 'A scene', dot: 'One white dot', edge: 'A sharp edge', ramp: 'Dark to light', lines: 'Lines and squares', bars: 'Pure colors', flat: 'Plain gray' };
 const IN = /* wgsl */`fn box2(p: vec2f, c: vec2f, h: vec2f) -> f32 { let d = abs(p - c) - h; return max(d.x, d.y); }
 @fragment fn fs(i: FS) -> @location(0) vec4f { let a = U[0].y; let p = (i.uv - 0.5) * vec2f(a, 1); let k = U[0].x; let e = U[0].z; var c = vec3f(0.5);
   if (k < 0.5) { c = mix(vec3f(0.78, 0.85, 0.92), vec3f(0.25, 0.45, 0.78), clamp(0.55 - p.y * 1.3, 0, 1)); c = mix(c, vec3f(1, 0.97, 0.80), smoothstep(e, -e, length(p - vec2f(0.42, -0.30)) - 0.075)); let hill = 0.06 + 0.05 * sin(p.x * 6.0) + 0.02 * sin(p.x * 17.0); c = select(c, mix(vec3f(0.18, 0.42, 0.25), vec3f(0.08, 0.22, 0.14), (p.y - hill) * 2.2), p.y > hill); let q = fract(p * vec2f(9, 16)); let brick = select(0.78, 1.0, q.x > 0.08 && q.y > 0.12); c = mix(c, vec3f(0.74, 0.40, 0.28) * brick, smoothstep(e, -e, box2(p, vec2f(-0.35, 0.05), vec2f(0.2, 0.17)))); c = mix(c, vec3f(0.24, 0.13, 0.12), smoothstep(e, -e, max(box2(p, vec2f(-0.35, -0.19), vec2f(0.25, 0.09)), abs(p.x + 0.35) - 0.25 - (p.y + 0.10) * 1.9))); c = mix(c, vec3f(1, 0.90, 0.55), smoothstep(e, -e, min(box2(p, vec2f(-0.43, 0.02), vec2f(0.035, 0.04)), box2(p, vec2f(-0.27, 0.02), vec2f(0.035, 0.04))))); let r = length(p - vec2f(0.22, 0.22)); let n = (p - vec2f(0.22, 0.22)) / 0.15; let z = sqrt(max(1 - dot(n, n), 0)); let l = clamp(dot(vec3f(n.x, -n.y, z), normalize(vec3f(0.5, 0.7, 0.5))), 0, 1); c = mix(c, vec3f(0.85, 0.12, 0.14) * (0.15 + l) + pow(l, 60.0) * 0.8, smoothstep(e, -e, r - 0.15)); let g = fract((p.x - 0.52) * 14); if (box2(p, vec2f(0.66, 0.10), vec2f(0.14, 0.12)) < 0) { c = select(vec3f(0.08), vec3f(0.95), g > 0.5); } }
@@ -11,45 +11,45 @@ const IN = /* wgsl */`fn box2(p: vec2f, c: vec2f, h: vec2f) -> f32 { let d = abs
   else if (k < 4.5) { let q = p * 8; let g = abs(fract(q + 0.5) - 0.5); c = vec3f(select(0.10, 0.90, min(g.x, g.y) < 0.045)); if (i32(floor(q.x + 0.5)) == 0 && i32(floor(q.y + 0.5)) == 0) { c = vec3f(0.9, 0.3, 0.2); } } else if (k < 5.5) { let b = i32(floor(i.uv.x * 7)); let v = array<vec3f, 7>(vec3f(1), vec3f(1, 1, 0), vec3f(0, 1, 1), vec3f(0, 1, 0), vec3f(1, 0, 1), vec3f(1, 0, 0), vec3f(0, 0, 1)); c = v[clamp(b, 0, 6)] * select(1.0, 0.4, i.uv.y > 0.6); } return vec4f(c, 1); }`;
 // t(uv) reads the picture that goes in; a and b are the two knobs, 0 to 1
 export const FXS = [
-  { id: 'blur', name: 'Blur', knobs: ['How far it spreads', 'Sideways only, or all round'], start: [.45, .9], tell: 'One dot becomes a soft disc, and an edge becomes a slope.', code: `var sum = vec3f(0); var total = 0.0;
+  { id: 'blur', name: 'Blur', knobs: ['How far it spreads', 'Sideways only, or all round'], start: [.45, .9], tell: 'One dot turns into a soft disc, and an edge turns into a slope.', code: `var sum = vec3f(0); var total = 0.0;
 for (var y = -4; y <= 4; y++) { for (var x = -4; x <= 4; x++) {
   let far = vec2f(f32(x), f32(y) * b); let w = exp(-dot(far, far) * 0.12);
   sum += t(uv + far * a * 0.012 * shape) * w; total += w; } }
 return sum / total;` },
-  { id: 'sharpen', name: 'Sharpen', knobs: ['Strength', 'How far away it looks'], start: [.6, .3], tell: 'Beside an edge, the bright side gets a brighter line and the dark side a darker one. That overshoot is what your eye reads as sharp.', code: `let r = (0.5 + b * 5) * px; let c = t(uv);
+  { id: 'sharpen', name: 'Sharpen', knobs: ['Strength', 'How far away it looks'], start: [.6, .3], tell: 'Next to an edge, the bright side gets a brighter line and the dark side a darker one. Your eye sees that as sharp.', code: `let r = (0.5 + b * 5) * px; let c = t(uv);
 let around = (t(uv + vec2f(r.x, 0)) + t(uv - vec2f(r.x, 0)) + t(uv + vec2f(0, r.y)) + t(uv - vec2f(0, r.y))) / 4;
 return c + (c - around) * a * 5;` },
   { id: 'steps', name: 'Fewer shades', knobs: ['Number of shades', 'Noise before rounding'], start: [.3, .1], tell: 'The dark to light picture turns into a staircase.', code: `let n = floor(2 + a * 12); let noise = (rnd2(uv / px) - 0.5) * b;
 return floor(t(uv) * n + 0.5 + noise) / n;` },
-  { id: 'contrast', name: 'Contrast', knobs: ['Strength', 'The shade that stays put'], start: [.75, .5], tell: 'Plain grey hardly moves, while the ends of the ramp are pushed apart.', code: `let k = pow(2, a * 4 - 2); let still = 0.15 + b * 0.7;
+  { id: 'contrast', name: 'Contrast', knobs: ['Strength', 'The shade that stays put'], start: [.75, .5], tell: 'Plain gray hardly moves, while the ends of the ramp are pushed apart.', code: `let k = pow(2, a * 4 - 2); let still = 0.15 + b * 0.7;
 return (t(uv) - still) * k + still;` },
-  { id: 'edges', name: 'Find edges', knobs: ['Strength', 'Ignore small changes'], start: [.7, .1], tell: 'Plain grey turns black: no change, no answer. Only the places where neighbours differ light up.', code: `let dx = t(uv + vec2f(px.x, 0)) - t(uv - vec2f(px.x, 0));
+  { id: 'edges', name: 'Find edges', knobs: ['Strength', 'Ignore small changes'], start: [.7, .1], tell: 'Plain gray turns black, because nothing changes from pixel to pixel. Only the places where neighbors are different light up.', code: `let dx = t(uv + vec2f(px.x, 0)) - t(uv - vec2f(px.x, 0));
 let dy = t(uv + vec2f(0, px.y)) - t(uv - vec2f(0, px.y));
 let change = length(dx) + length(dy);
 return vec3f(max(change - b * 0.6, 0) * (0.3 + a * 2));` },
-  { id: 'pixelate', name: 'Bigger pixels', knobs: ['Width of a block', 'Height of a block'], start: [.4, .4], tell: 'Every pixel in a block shows the colour from the middle of that block. Nothing is averaged, so thin lines vanish.', code: `let block = (1 + vec2f(a, b) * 40) * px * scale;
+  { id: 'pixelate', name: 'Bigger pixels', knobs: ['Width of a block', 'Height of a block'], start: [.4, .4], tell: 'Every pixel in a block shows the color from the middle of that block. Nothing is averaged, so thin lines vanish.', code: `let block = (1 + vec2f(a, b) * 40) * px * scale;
 return t((floor(uv / block) + 0.5) * block);` },
-  { id: 'split', name: 'Colour split', knobs: ['Distance', 'Direction'], start: [.4, .1], tell: 'One white dot becomes three: red, green and blue, each read from a different place.', code: `let turn = b * 6.283; let d = vec2f(cos(turn), sin(turn) * shape.y / shape.x) * a * 0.05;
+  { id: 'split', name: 'Color split', knobs: ['Distance', 'Direction'], start: [.4, .1], tell: 'One white dot turns into three. They are red, green, and blue, and each is read from a different place.', code: `let turn = b * 6.283; let d = vec2f(cos(turn), sin(turn) * shape.y / shape.x) * a * 0.05;
 return vec3f(t(uv + d).r, t(uv).g, t(uv - d).b);` },
-  { id: 'waves', name: 'Ripple', knobs: ['Height of the waves', 'Number of waves'], start: [.45, .4], tell: 'Colours never change, only where they are read from. Straight lines give it away.', code: `let n = 4 + b * 60;
+  { id: 'waves', name: 'Ripple', knobs: ['Height of the waves', 'Number of waves'], start: [.45, .4], tell: 'The colors never change. Only the place they are read from does. You can see it best in straight lines.', code: `let n = 4 + b * 60;
 return t(uv + vec2f(sin(uv.y * n + time * 2), cos(uv.x * n)) * a * 0.03);` },
-  { id: 'glow', name: 'Glow', knobs: ['How bright before it glows', 'How far it spreads'], start: [.55, .35], tell: 'The dot keeps its hard core and gains a halo. A blur would have lost the core.', code: `var sum = vec3f(0);
+  { id: 'glow', name: 'Glow', knobs: ['How bright before it glows', 'How far it spreads'], start: [.55, .35], tell: 'The dot keeps its hard center and gets a soft ring of light. A blur would have lost the center.', code: `var sum = vec3f(0);
 for (var k = 0; k < 48; k++) { let far = sqrt(f32(k) + 0.5) / 6.93; let turn = f32(k) * 2.4;
   let c = t(uv + vec2f(cos(turn), sin(turn)) * far * (0.01 + b * 0.12) * shape);
   sum += max(c - a, vec3f(0)) * (1 - far); }
 return t(uv) + sum / 5;` },
-  { id: 'bulge', name: 'Lens', knobs: ['Strength, in or out', 'Size of the lens'], start: [.9, .6], tell: 'The grid shows it at once: lines bend around the middle and stay straight at the rim.', code: `let p = (uv - 0.5) / shape; let r = length(p) / (0.15 + b * 0.55);
+  { id: 'bulge', name: 'Lens', knobs: ['Strength, in or out', 'Size of the lens'], start: [.9, .6], tell: 'You see it in the grid right away. Lines bend around the middle and stay straight at the edge.', code: `let p = (uv - 0.5) / shape; let r = length(p) / (0.15 + b * 0.55);
 let pull = select(1.0, mix(1, pow(max(r, 0.001), a * 2 - 1), 1 - r), r < 1);
 return t(0.5 + p * pull * shape);` },
-  { id: 'hue', name: 'Turn the colours', knobs: ['Around the colour wheel', 'Amount of colour'], start: [.3, .5], tell: 'Greys never change, whatever you do. Only pure colours move.', code: `let c = t(uv); let grey = dot(c, vec3f(0.30, 0.59, 0.11)); let turn = a * 6.283;
-let k = vec3f(0.57735); let v = c - grey; // turn the colour part around the grey line
-return grey + (v * cos(turn) + cross(k, v) * sin(turn) + k * dot(k, v) * (1 - cos(turn))) * b * 2;` },
-  { id: 'dark', name: 'Dark corners', knobs: ['Size of the bright part', 'Softness of the rim'], start: [.35, .4], tell: 'Plain grey shows it best, because it depends on where a pixel is, and not on its colour.', code: `let far = length((uv - 0.5) * 2);
+  { id: 'hue', name: 'Turn the colors', knobs: ['Around the color wheel', 'Amount of color'], start: [.3, .5], tell: 'Grays never change, no matter what you do. Only pure colors change.', code: `let c = t(uv); let gray = dot(c, vec3f(0.30, 0.59, 0.11)); let turn = a * 6.283;
+let k = vec3f(0.57735); let v = c - gray; // turn the color part around the gray line
+return gray + (v * cos(turn) + cross(k, v) * sin(turn) + k * dot(k, v) * (1 - cos(turn))) * b * 2;` },
+  { id: 'dark', name: 'Dark corners', knobs: ['Size of the bright part', 'Softness of the rim'], start: [.35, .4], tell: 'Plain gray shows it best. The effect depends on where a pixel is and not on its color.', code: `let far = length((uv - 0.5) * 2);
 return t(uv) * (1 - smoothstep(a * 1.4, a * 1.4 + 0.02 + b * 1.2, far));` },
-  { id: 'grain', name: 'Film grain', knobs: ['Amount', 'Size of a grain'], start: [.4, .2], tell: 'It is different every frame, and it is there even on plain grey.', code: `let spot = floor(uv / px / (1 + b * 8));
+  { id: 'grain', name: 'Film grain', knobs: ['Amount', 'Size of a grain'], start: [.4, .2], tell: 'It is different in every frame, and you can see it even on plain gray.', code: `let spot = floor(uv / px / (1 + b * 8));
 let noise = rnd2(spot + floor(time * 24) * 7.3) - 0.5;
 return t(uv) + noise * a * 0.6;` },
-  { id: 'dots', name: 'Newspaper dots', knobs: ['Size of a dot', 'Turn of the pattern'], start: [.35, .5], tell: 'Only black and white come out. Shades have become dot sizes, which is how newspapers print grey.', code: `let c = dot(t(uv), vec3f(0.30, 0.59, 0.11)); let size = (3 + a * 14) * scale;
+  { id: 'dots', name: 'Newspaper dots', knobs: ['Size of a dot', 'Turn of the pattern'], start: [.35, .5], tell: 'Only black and white come out. The shades have turned into dots of different sizes. Newspapers print gray like that.', code: `let c = dot(t(uv), vec3f(0.30, 0.59, 0.11)); let size = (3 + a * 14) * scale;
 let p = spin2(uv / px / size, b * 1.571) * 3.1416;
 return vec3f(smoothstep(-0.15, 0.15, c * 2 - 1 + sin(p.x) * sin(p.y)));` },
 ];
@@ -72,8 +72,8 @@ export const boxWidgets = {
     const right = () => twin ? { n: st.a.id, m: st.b.id } : { n: st.a.id, p: st.a.knobs[0], q: st.a.knobs[1] };
     const draw = () => { const R = right(), done = Object.keys(R).every(k => said[k]?.ok); if (done && !st.open) { st.open = true; a.boxes++; ui.store.set('gr.boxes', a.boxes); if (!wrong) { a.clean++; ui.store.set('gr.boxclean', a.clean); } burstAt(w, 40, 1.2); }
       const ks = opts.k.map(t => [t, t]); w.innerHTML = st.open ? `<h3>${esc(st.a.name)}${st.b ? ', then ' + esc(st.b.name.toLowerCase()) : ''}</h3><p>${wrong ? `Opened after ${wrong} wrong guess${wrong > 1 ? 'es' : ''}.` : 'Opened without a wrong guess.'} ${esc(st.a.tell)}</p><p>This is everything that was inside. <code>t(uv)</code> reads the picture, and a and b are your two knobs.</p><pre class="inside">${esc(st.a.code)}</pre>${st.b ? `<p>${esc(st.b.tell)}</p><pre class="inside">${esc(st.b.code)}</pre>` : ''}<div class="row"><button class="go" data-n>Another box</button></div>` : `${twin ? row('n', 'What happens first?', opts.names) + row('m', 'And then?', opts.names) : row('n', 'What does it do?', opts.names) + (said.n?.ok ? row('p', 'What is knob 1?', ks) + row('q', 'What is knob 2?', ks) : '')}<div class="row"><button data-h>Which picture should I feed it?</button><button data-n>Another box</button></div><p class="say" role="status"></p>`; };
-    w.onclick = e => { const b = e.target.closest('button'), d = b?.dataset; if (!d) return; if ('n' in d) return deal(); if ('h' in d) { w.querySelector('.say').textContent = HINT[a.X.input] || ''; return; } if (d.q) { const ok = right()[d.q] === d.v; said[d.q] = { v: d.v, ok }; if (!ok) wrong++; draw(); if (!ok) w.querySelector('.say').textContent = d.q === 'n' || d.q === 'm' ? 'No. What would that do to a single white dot? Feed it one and compare.' : 'No. Turn only that knob, all the way down and all the way up.'; } };
+    w.onclick = e => { const b = e.target.closest('button'), d = b?.dataset; if (!d) return; if ('n' in d) return deal(); if ('h' in d) { w.querySelector('.say').textContent = HINT[a.X.input] || ''; return; } if (d.q) { const ok = right()[d.q] === d.v; said[d.q] = { v: d.v, ok }; if (!ok) wrong++; draw(); if (!ok) w.querySelector('.say').textContent = d.q === 'n' || d.q === 'm' ? 'No. What would that do to a single white dot? Feed it one and compare.' : 'No. Turn only that knob, all the way down and then all the way up.'; } };
     deal(); return { deal, get right() { return right(); }, end() { st.open = false; } };
   },
 };
-const HINT = { scene: 'A scene shows you everything at once, which makes it hard to say what changed. Try one white dot: whatever comes out is what the box does to every single pixel.', dot: 'If the dot moved, split or spread, the box reads neighbouring pixels. If it only changed brightness, try "Dark to light" next.', edge: 'Look right beside the edge. Is it softer, or is there an extra line?', ramp: 'The ramp shows how each shade is changed. Steps mean rounding. A shifted middle means contrast.', lines: 'Lines that bend mean that positions change. Lines that vanish mean that pixels are being skipped.', bars: 'If colours move but the white bar stays white, the box works on colour alone.', flat: 'Plain grey should come out as plain grey. If it does not, the box adds something, or cares about where the pixel is.' };
+const HINT = { scene: 'A scene shows you everything at once, so it is hard to say what changed. Try one white dot. The box does the same thing to every single pixel.', dot: 'If the dot moved, split, or spread, the box reads neighboring pixels. If only its brightness changed, try "Dark to light" next.', edge: 'Look right next to the edge. Is it softer, or is there an extra line?', ramp: 'The ramp shows how each shade changes. If you see steps, the box rounds. If the ends move apart, it adds contrast.', lines: 'If lines bend, positions have changed. If lines vanish, pixels are being skipped.', bars: 'If the colors change but the white bar stays white, the box only works on color.', flat: 'Plain gray should come out as plain gray. If it does not, the box adds something, or it uses the position of the pixel.' };

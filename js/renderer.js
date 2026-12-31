@@ -246,7 +246,7 @@ export class Renderer {
     // GPU-driven path: a compute shader picks the clusters and fills in the draw call
     if (gpu) this.gpuCull(enc, v, S, cull, planes, W, frozen);
     { const px = w * h, layers = S.view === 'overdraw' || v.overdraw ? Math.max(1, v.overdraw || 1) : 1.6, map = S.tex ? (S.texFormat === 'bc' && this.g.bc ? 2 : 12) / (1 << S.texDrop) : 0; this.moved(v, 'Surface textures', px * layers * map); this.moved(v, 'Screen-sized images', px * layers * ((BPP[cf] || 4) + BPP[df]) + (nrm ? px * (BPP[NF] + BPP[VF]) * 2 : 0) + (alb ? px * BPP[AF] * 2 : 0)); if (shadows) this.moved(v, 'Shadow maps', S.shadowRes ** 2 * 4 * S.cascades); }
-    // 6. the main pass: colour
+    // 6. the main pass: color
     let cur = color;
     if (S.rtPrimary) { enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: dAtt() }).end(); this.full(enc, v, 'Copy rays to screen', 'upsample', color, { spec: 'tex', res: [rayV], mode: 1 }); }
     else if (deferred) {

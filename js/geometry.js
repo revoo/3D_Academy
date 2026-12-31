@@ -1,5 +1,5 @@
 // Every mesh lives in one shared vertex buffer and one shared index buffer.
-// 15 floats per vertex: position 3, normal 3, uv 2, tangent 4, colour (packed), joints (packed), weights (packed)
+// 15 floats per vertex: position 3, normal 3, uv 2, tangent 4, color (packed), joints (packed), weights (packed)
 import { v3, m4 } from './math.js';
 export const STRIDE = 15;
 export const JOINTS = ['pelvis', 'chest', 'head', 'arm L', 'forearm L', 'arm R', 'forearm R', 'thigh L', 'shin L', 'thigh R', 'shin R'];
@@ -140,7 +140,7 @@ export class Meshes {
   robot(q = 0) { return this.add('robot ' + 'ABC'[q], () => robot(q)); }
   gun(p) { return this.add('rifle ' + p, () => gun(p)); }
   disc(r = 1) { return this.add('disc ' + r, () => disc(r, 14)); }
-  // Clusters: runs of 64 neighbouring triangles with a bounding sphere and a cone that contains all their normals.
+  // Clusters: runs of 64 neighboring triangles with a bounding sphere and a cone that contains all their normals.
   clusters() {
     if (this._cl) return this._cl; const out = [], of = new Map(), T = 64;
     for (const m of this.map.values()) {

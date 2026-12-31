@@ -2,7 +2,7 @@
 // and a flock that keeps clear of you and of your shots. The CPU only sends a few numbers per frame.
 import { BU } from './gpu.js';
 const MAX = 100000, CELLS = 30 * 5 * 30, SLOTS = 15;
-export const SIM = /* wgsl */`// One workgroup moves 64 particles. src is last frame, dst is this frame, so nobody reads a half-finished neighbour.
+export const SIM = /* wgsl */`// One workgroup moves 64 particles. src is last frame, dst is this frame, so nobody reads a half-finished neighbor.
 struct Part { p: vec4f, v: vec4f };                                   // p.w = seconds left to live, v.w = a random number
 struct Box { lo: vec4f, hi: vec4f };
 @group(0) @binding(0) var<uniform> U: array<vec4f, 32>;               // 0: dt, time, kind, count   1: emitter, bounce   2: player, boxes   3: last shot, seconds ago   4: shot normal, collisions on

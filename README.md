@@ -1,8 +1,32 @@
 # 3D Academy
 
-An interactive course on real-time 3D graphics, set inside a small first-person shooter arena. Plain JavaScript modules and raw WebGPU, with no build step and no dependencies.
+Learn how 3D graphics work by playing with them. You walk around in a small game arena. When you wonder how something works, you can take it apart, change it, and see what breaks.
 
-Run it locally: `npm start`, then open http://localhost:8080 in a browser with WebGPU.
+There are 61 lessons. Most of them start with an experiment. The explanation comes after it, with an everyday picture to hold on to. The math comes last, and you can skip it.
+
+If you have never seen a shader, start with Part 6, "Shaders from zero". You do not need the other parts for it.
+
+## Run it
+
+You need Node.js and a browser with WebGPU, such as a recent version of Chrome or Edge.
+
+```bash
+npm start
+```
+
+Then open http://localhost:8080.
+
+The course is written in plain JavaScript and WebGPU. It has no build step and does not depend on any libraries.
+
+## How the text is written
+
+- Use American spelling.
+- Start with a picture from everyday life. Give the technical name after it.
+- Put one idea in each sentence. Say who does what.
+- Avoid riddles, slogans, and sentence fragments.
+- Tell the reader what to do, where to look, and what it means.
+
+## What is in each file
 
 | File | What it holds |
 |---|---|
@@ -23,10 +47,10 @@ Run it locally: `npm start`, then open http://localhost:8080 in a browser with W
 | `js/clinic.js` | Broken-frame clinic: patients, tests, suspects, fixes |
 | `js/follow.js` | Worked examples that follow one vertex or pixel |
 | `js/atlas.js` | Map of ideas and the glossary, from one list |
-| `js/lessons-more.js` | The hands-on lessons: grab the maths, engine room, ask it yourself, build an engine, black boxes, recreate a look, your own things |
+| `js/lessons-more.js` | The hands-on lessons: grab the math, engine room, ask it yourself, build an engine, black boxes, recreate a look, your own things |
 | `js/taps.js`, `js/machine.js` | The engine room: the frame as a board of parts, and faults on the pipes between them |
 | `js/hood.js` | Any pixel, back to the code that made it, with numbers you can drag |
-| `js/hands.js`, `js/boxes.js` | Maths with handles, and mystery effects to identify |
+| `js/hands.js`, `js/boxes.js` | Math with handles, and mystery effects to identify |
 | `js/questions.js` | Any slider against any measurement, with a sketched guess first |
 | `js/builder.js` | An engine from a black screen, one part at a time |
 | `js/sabotage.js`, `js/looks.js`, `js/yours.js` | Endless random faults, styles to match, and a photo or model of your own |
@@ -35,15 +59,15 @@ Run it locally: `npm start`, then open http://localhost:8080 in a browser with W
 
 A lab is two settings objects, `off` and `on`. To add one, append to a lesson's `labs` and list its `controls`.
 
-The look lives in `css/app.css`: the colours, light and dark, are the variables at the top.
+The look lives in `css/app.css`: the colors, light and dark, are the variables at the top.
 
 Checks (Node, Playwright and its Chromium): `node test/features.cjs`, `test/lessons.cjs`, `test/stress.cjs break|wild|tools`, `test/play.cjs`, `test/maker.cjs <dir>`, `test/contrast.cjs` (text contrast in light and dark), `test/page.cjs out.png 1440x900 shadows 0 dark` (a screenshot), `test/figures.cjs out.png` (every lesson figure). Animations are off in tests unless `MOTION=1`. The first two accept `part/parts`, a screenshot folder and a comma-separated list. They use a software GPU, so they check correctness, not speed.
 
-Newer checks: `test/new.cjs <dir> <ids>` (labs with a bench), `test/exercises.cjs` (answers pass, mistakes are recognised), `test/clinic.cjs <dir> 0 18` (broken against cured), `test/follow.cjs <dir>` (sums against real pixels), `test/win.cjs <ids>` (every challenge can be won).
+Newer checks: `test/new.cjs <dir> <ids>` (labs with a bench), `test/exercises.cjs` (answers pass, mistakes are recognized), `test/clinic.cjs <dir> 0 18` (broken against cured), `test/follow.cjs <dir>` (sums against real pixels), `test/win.cjs <ids>` (every challenge can be won).
 
 For the hands-on lessons: `test/machine.cjs`, `test/cogs.cjs`, `test/hood.cjs`, `test/ask.cjs`, `test/formulas.cjs`, `test/boxsheet.cjs`, `test/builder.cjs`, `test/builder2.cjs`, `test/faults.cjs`, `test/workshop.cjs sab|looks|photo|model <prefix>`. Each file starts with how to run it.
 
-## The second big round
+### Bigger labs
 
 | File | What it holds |
 | --- | --- |
@@ -60,7 +84,7 @@ For the hands-on lessons: `test/machine.cjs`, `test/cogs.cjs`, `test/hood.cjs`, 
 
 Checks: `test/chip.cjs`, `test/cheats.cjs`, `test/cheattime.cjs`, `test/newworlds.cjs`, `test/history.cjs`, `test/wires.cjs`, `test/takehome.cjs`, `test/detective.cjs`, `test/partner.cjs`. The first line of each says how to use it.
 
-## Shaders from zero (part 6)
+### Shaders from zero (Part 6)
 
 GLSL as on Shadertoy, run by one hidden WebGL2 canvas whose picture is copied into the WebGPU bench. Every assignment also stores its value, so one traced program gives the small picture beside every line.
 

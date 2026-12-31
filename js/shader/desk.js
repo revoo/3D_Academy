@@ -9,7 +9,7 @@ const ROW = 32, TW = 52, TH = 29, TABS = { image: 'Picture', memory: 'Memory' },
   fragColor = before;
 }`;
 const f1 = v => { const a = Math.abs(v); return !isFinite(v) ? '?' : a >= 1000 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2); };
-export function paint(src) { // the same text, coloured
+export function paint(src) { // the same text, colored
   return src.split('\n').map(l => { if (isOff(l)) { const i = l.search(/\S/); return `${l.slice(0, i)}<s>${esc(l.slice(i))}</s>`; } return tokens(l).map(t => t.k === 'space' || t.k === 'op' ? esc(t.t) : `<i class="t-${t.k === 'name' && WORDS[t.t] ? 'fn' : t.k}">${esc(t.t)}</i>`).join(''); }).join('\n');
 }
 export class Desk {

@@ -18,7 +18,7 @@ const gpu = await adapter.requestDevice(), screen = canvas.getContext('webgpu'),
 screen.configure({ device: gpu, format: screenFormat });
 const { sin, cos, PI, min, max, random, hypot, floor } = Math;
 
-// ---------- a little matrix maths: 16 numbers that move, turn and shrink points ----------
+// ---------- a little matrix math: 16 numbers that move, turn and shrink points ----------
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
 const normalize = v => { const l = hypot(...v) || 1; return v.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // moves the world so that `eye` is the middle and `forward` points into the screen
@@ -29,9 +29,9 @@ const lens = (degrees, shape, near, far) => { const f = 1 / Math.tan(degrees * P
 const flatLens = (half, depth) => new Float32Array([1 / half, 0, 0, 0, 0, 1 / half, 0, 0, 0, 0, -1 / depth, 0, 0, 0, 0, 1]);
 
 // ---------- the world: nothing but boxes ----------
-// each box: middle, size, turn, colour, material (0 floor, 1 bricks, 2 crate, 3 metal)
+// each box: middle, size, turn, color, material (0 floor, 1 bricks, 2 crate, 3 metal)
 const world = [];
-const box = (middle, size, turn, colour, material) => { const b = { middle, size, turn, colour, material, lean: 0 }; world.push(b); return b; };
+const box = (middle, size, turn, color, material) => { const b = { middle, size, turn, color, material, lean: 0 }; world.push(b); return b; };
 box([0, -.5, 0], [44, 1, 44], 0, [.62, .62, .6], 0);
 for (const [x, z, w, d] of [[0, -22, 44, 1], [0, 22, 44, 1], [-22, 0, 1, 44], [22, 0, 1, 44]]) box([x, 1.6, z], [w, 3.2, d], 0, [.75, .66, .55], 1);
 for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 5 + (i * 7.3) % 13, s = 1 + (i * 3.7) % .7; box([sin(a) * r, s / 2, cos(a) * r], [s, s, s], a, i % 3 ? [.72, .16, .12] : [.16, .33, .62], 2); if (i % 4 === 0) box([sin(a) * r, s + .4, cos(a) * r], [.8, .8, .8], a + .6, [.6, .62, .64], 2); }
@@ -51,7 +51,7 @@ function walk(t) {
 const boxData = new Float32Array(world.length * 24), boxBuffer = gpu.createBuffer({ size: boxData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
 function packBox(b, at) {
   const [w, h, d] = b.size, c = cos(b.turn), s = sin(b.turn), C = cos(b.lean), S = sin(b.lean), [x, y, z] = b.middle;
-  boxData.set([c * w, 0, -s * w, 0, s * S * h, C * h, c * S * h, 0, s * C * d, -S * d, c * C * d, 0, x, y, z, 1, ...b.colour, b.material, w, h, d, 0], at * 24);
+  boxData.set([c * w, 0, -s * w, 0, s * S * h, C * h, c * S * h, 0, s * C * d, -S * d, c * C * d, 0, x, y, z, 1, ...b.color, b.material, w, h, d, 0], at * 24);
 }
 
 // numbers every shader can read
@@ -59,14 +59,14 @@ const shared = new Float32Array(80), sharedBuffer = gpu.createBuffer({ size: sha
 const COMMON = /* wgsl */`
 struct Shared { view: mat4x4f, back: mat4x4f, sunView: mat4x4f, last: mat4x4f, eye: vec4f, sun: vec4f, screen: vec4f, extra: vec4f };
 @group(0) @binding(0) var<uniform> S: Shared;
-fn skyColour(d: vec3f) -> vec3f { let up = clamp(d.y, 0, 1); let glow = pow(max(dot(d, S.sun.xyz), 0), 600.0) * 30; return mix(vec3f(0.62, 0.72, 0.82), vec3f(0.17, 0.35, 0.66), sqrt(up)) + vec3f(1, 0.9, 0.7) * glow; }
+fn skyColor(d: vec3f) -> vec3f { let up = clamp(d.y, 0, 1); let glow = pow(max(dot(d, S.sun.xyz), 0), 600.0) * 30; return mix(vec3f(0.62, 0.72, 0.82), vec3f(0.17, 0.35, 0.66), sqrt(up)) + vec3f(1, 0.9, 0.7) * glow; }
 // one triangle that covers the whole screen, for passes that work on the picture
 fn cover(i: u32) -> vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2 - 1, 0, 1); }
 `;
 //#if tex
 
 // ---------- textures, painted right here ----------
-// layer 0 floor, 1 bricks, 2 crate, 3 metal. Grey, so that every box can have its own colour.
+// layer 0 floor, 1 bricks, 2 crate, 3 metal. Gray, so that every box can have its own color.
 const SIZE = 256, paint = document.createElement('canvas'); paint.width = paint.height = SIZE; const ink = paint.getContext('2d', { willReadFrequently: true });
 const PAINTERS = [
   () => { ink.fillStyle = '#d8d8d8'; ink.fillRect(0, 0, 256, 256); ink.fillStyle = '#4a4a4a'; ink.fillRect(0, 0, 256, 3); ink.fillRect(0, 0, 3, 256); },
@@ -143,7 +143,7 @@ const OVER = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha'
 // runs one shader over the whole picture
 const onPicture = (enc, pipeline, to, things, keep) => { const p = enc.beginRenderPass({ colorAttachments: [{ view: to, loadOp: keep ? 'load' : 'clear', storeOp: 'store' }] }); p.setPipeline(pipeline); p.setBindGroup(0, give(pipeline, ...things)); p.draw(3); p.end(); };
 const BOX = /* wgsl */`
-struct Box { place: mat4x4f, colour: vec4f, size: vec4f };
+struct Box { place: mat4x4f, color: vec4f, size: vec4f };
 @group(0) @binding(1) var<storage, read> B: array<Box>;
 struct Corner { at: vec3f, normal: vec3f, uv: vec2f, side: vec3f };
 // which of the 36 corners is this? Six faces, two triangles each.
@@ -175,20 +175,20 @@ struct Out { @builtin(position) screen: vec4f, @location(0) world: vec3f, @locat
 @vertex fn corner(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Out {
   let c = cornerOf(i); let b = B[n]; let world = b.place * vec4f(c.at, 1); var o: Out; o.screen = S.view * world; o.world = world.xyz; o.box = n;
   o.normal = normalize((b.place * vec4f(c.normal / b.size.xyz / b.size.xyz, 0)).xyz); o.side = normalize((b.place * vec4f(c.side, 0)).xyz);
-  let s = b.size.xyz; let wide = abs(dot(c.side, s)); let high = abs(dot(cross(c.normal, c.side), s)); let tiles = select(vec2f(wide, high) * 0.5, vec2f(1), b.colour.w > 1.5); o.uv = c.uv * tiles; return o; }
+  let s = b.size.xyz; let wide = abs(dot(c.side, s)); let high = abs(dot(cross(c.normal, c.side), s)); let tiles = select(vec2f(wide, high) * 0.5, vec2f(1), b.color.w > 1.5); o.uv = c.uv * tiles; return o; }
 @fragment fn pixel(i: Out) -> @location(0) vec4f {
-  let b = B[i.box]; let material = u32(b.colour.w); var colour = b.colour.rgb; var n = normalize(i.normal);
+  let b = B[i.box]; let material = u32(b.color.w); var color = b.color.rgb; var n = normalize(i.normal);
 //#if tex
-  let photo = textureSample(picture, reader, i.uv, material).rgb; colour *= photo * photo; // squared: from screen values to real light
+  let photo = textureSample(picture, reader, i.uv, material).rgb; color *= photo * photo; // squared: from screen values to real light
 //#end
 //#if !tex
-  colour *= colour;
+  color *= color;
 //#end
 //#if bumps tex
   let lean = textureSample(bumps, reader, i.uv, material).xyz * 2 - 1; n = normalize(n * max(lean.z, 0.2) + i.side * lean.x + cross(n, i.side) * lean.y);
 //#end
 //#if !sun !ambient
-  var light = colour; // no light at all, just the plain colour
+  var light = color; // no light at all, just the plain color
 //#end
 //#if sun|ambient
   var light = vec3f(0);
@@ -201,7 +201,7 @@ struct Out { @builtin(position) screen: vec4f, @location(0) world: vec3f, @locat
   for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { lit += textureSampleCompareLevel(shadowMap, nearer, vec2f(m.x, -m.y) * 0.5 + 0.5 + vec2f(f32(x), f32(y)) / 2048, m.z); } } sunny *= lit / 9;
 //#end
 //#if sun
-  let sunlight = vec3f(1.0, 0.92, 0.78) * S.sun.w * sunny; light += colour * sunlight;
+  let sunlight = vec3f(1.0, 0.92, 0.78) * S.sun.w * sunny; light += color * sunlight;
 //#end
 //#if ambient
   var open = 1.0; // how much sky gets here
@@ -210,17 +210,17 @@ struct Out { @builtin(position) screen: vec4f, @location(0) world: vec3f, @locat
   open = textureSampleLevel(creases, smooth_, i.screen.xy / S.screen.xy, 0).r;
 //#end
 //#if ambient
-  light += colour * mix(vec3f(0.20, 0.19, 0.18), vec3f(0.42, 0.52, 0.66), n.y * 0.5 + 0.5) * open;
+  light += color * mix(vec3f(0.20, 0.19, 0.18), vec3f(0.42, 0.52, 0.66), n.y * 0.5 + 0.5) * open;
 //#end
 //#if mats
-  let toEye = normalize(S.eye.xyz - i.world); let rough = array<f32, 4>(0.75, 0.9, 0.55, 0.3)[material]; let metal = select(0.0, 1.0, material == 3u); let shine = mix(vec3f(0.04), colour, metal);
+  let toEye = normalize(S.eye.xyz - i.world); let rough = array<f32, 4>(0.75, 0.9, 0.55, 0.3)[material]; let metal = select(0.0, 1.0, material == 3u); let shine = mix(vec3f(0.04), color, metal);
   let edge = pow(1 - max(dot(n, toEye), 0), 5.0); let mirror = mix(shine, vec3f(1), edge * (1 - rough));
 //#end
 //#if mats sun
   let half_ = normalize(toEye + S.sun.xyz); let power = 2 / pow(rough, 4.0); light += sunlight * mirror * pow(max(dot(n, half_), 0), power) * (power + 8) / 25;
 //#end
 //#if mats ambient
-  light = mix(light, light * 0.25, metal); light += skyColour(reflect(-toEye, n)) * mirror * (1 - rough * 0.8) * open * 0.7;
+  light = mix(light, light * 0.25, metal); light += skyColor(reflect(-toEye, n)) * mirror * (1 - rough * 0.8) * open * 0.7;
 //#end
   return vec4f(light, 1); }`, LIGHT, {
 //#if back
@@ -249,7 +249,7 @@ function draw(enc) {
   const seen = world.map((b, i) => i);
 //#end
 //#if inst
-  // neighbours in the list go out together, with one command
+  // neighbors in the list go out together, with one command
   for (let i = 0; i < seen.length;) { let n = 1; while (seen[i + n] === seen[i] + n) n++; p.draw(36, n, 0, seen[i]); boxesDrawn += n; i += n; }
 //#end
 //#if !inst
@@ -263,14 +263,14 @@ let cleared = false;
 // ---------- sky ----------
 const skyPipe = pipe(/* wgsl */`struct Out { @builtin(position) screen: vec4f, @location(0) p: vec2f };
 @vertex fn corner(@builtin(vertex_index) i: u32) -> Out { let c = cover(i); return Out(vec4f(c.xy, 1, 1), c.xy); }
-@fragment fn pixel(i: Out) -> @location(0) vec4f { let far = S.back * vec4f(i.p, 1, 1); return vec4f(skyColour(normalize(far.xyz / far.w - S.eye.xyz)), 1); }`, LIGHT, { depth: { format: 'depth32float', depthWriteEnabled: false, depthCompare: //#skycompare
+@fragment fn pixel(i: Out) -> @location(0) vec4f { let far = S.back * vec4f(i.p, 1, 1); return vec4f(skyColor(normalize(far.xyz / far.w - S.eye.xyz)), 1); }`, LIGHT, { depth: { format: 'depth32float', depthWriteEnabled: false, depthCompare: //#skycompare
 } });
 function sky(enc) { const p = enc.beginRenderPass({ colorAttachments: [{ view: targets.light.view, loadOp: cleared ? 'load' : 'clear', storeOp: 'store' }], depthStencilAttachment: { view: targets.depth.view, depthClearValue: 1, depthLoadOp: cleared ? 'load' : 'clear', depthStoreOp: 'store' } }); cleared = true; p.setPipeline(skyPipe); p.setBindGroup(0, give(skyPipe, shareIt)); p.draw(3); p.end(); }
 //#end
 //#if crease
 
 // ---------- creases: corners get less light from the sky ----------
-// First only the distances, then look around each pixel: do the neighbours stick out in front of it?
+// First only the distances, then look around each pixel: do the neighbors stick out in front of it?
 const depthOnly = pipe(BOX + /* wgsl */`@vertex fn corner(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> @builtin(position) vec4f { return S.view * B[n].place * vec4f(cornerOf(i).at, 1); }`, null, { noPicture: true, depth: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' } });
 const creasePipe = pipe(/* wgsl */`@group(0) @binding(1) var depth: texture_depth_2d;
 @vertex fn corner(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return cover(i); }
@@ -298,7 +298,7 @@ const smoothPipe = pipe(/* wgsl */`@group(0) @binding(1) var now: texture_2d<f32
 @vertex fn corner(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return cover(i); }
 @fragment fn pixel(@builtin(position) f: vec4f) -> @location(0) vec4f { let p = vec2i(f.xy); let c = textureLoad(now, p, 0).rgb; var lo = c; var hi = c; for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { let q = textureLoad(now, clamp(p + vec2i(x, y), vec2i(0), vec2i(S.screen.xy) - 1), 0).rgb; lo = min(lo, q); hi = max(hi, q); } }
   let uv = f.xy / S.screen.xy; let w = S.back * vec4f(uv.x * 2 - 1, 1 - uv.y * 2, textureLoad(depth, p, 0), 1); let was = S.last * vec4f(w.xyz / w.w, 1); let at = vec2f(was.x, -was.y) / was.w * 0.5 + 0.5; if (any(at < vec2f(0)) || any(at > vec2f(1)) || S.extra.x < 2) { return vec4f(c, 1); }
-  let h = clamp(textureSampleLevel(old, s, at, 0).rgb, lo, hi); return vec4f(mix(h, c, 0.12), 1); }`, LIGHT); // clamp: an old colour that fits nothing here is thrown out
+  let h = clamp(textureSampleLevel(old, s, at, 0).rgb, lo, hi); return vec4f(mix(h, c, 0.12), 1); }`, LIGHT); // clamp: an old color that fits nothing here is thrown out
 function smoothing(enc) { onPicture(enc, smoothPipe, targets.spare.view, [shareIt, targets.light.view, targets.history.view, targets.depth.view, smooth]); swap(); enc.copyTextureToTexture({ texture: targets.light }, { texture: targets.history }, [W, H]); }
 //#end
 //#if bloom

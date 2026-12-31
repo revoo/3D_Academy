@@ -24,7 +24,7 @@ struct Frame {
   over: vec4f,        // roughness and metalness overrides (-1 = off), mip bias, small normals
   fun: vec4f,         // playground: warp kind, amount, time, previous time
   spot: array<mat4x4f, 7>, // flashlight, then the six sides of the lamp
-  lamp: vec4f, lampColor: vec4f,   // lamp position (w = on), colour (w = radius)
+  lamp: vec4f, lampColor: vec4f,   // lamp position (w = on), color (w = radius)
   tubeA: vec4f, tubeB: vec4f,      // area light: two ends, w = thickness and brightness
   gi: vec4f,          // light passing through materials, probe box correction, sun size in radians, flashlight shadows on
   fog: vec4f,         // density, steps, forward scattering, slice depth (-1 = all)
@@ -45,7 +45,7 @@ struct Pass { vp: mat4x4f, a: vec4f, b: vec4f };
 @group(1) @binding(0) var<uniform> P: Pass;
 
 const PI = 3.14159265;
-fn viewDepth(d: f32) -> f32 { return F.proj[3][2] / (d + F.proj[2][2]); }  // depth buffer value -> metres
+fn viewDepth(d: f32) -> f32 { return F.proj[3][2] / (d + F.proj[2][2]); }  // depth buffer value -> meters
 fn worldAt(uv: vec2f, d: f32) -> vec3f { let h = F.invViewProj * vec4f(uv.x * 2 - 1, 1 - uv.y * 2, d, 1); return h.xyz / h.w; }
 fn octEncode(n: vec3f) -> vec2f { let p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z)); return select(p, (1 - abs(p.yx)) * select(vec2f(-1), vec2f(1), p >= vec2f(0)), n.z < 0); }
 fn octDecode(e: vec2f) -> vec3f { var n = vec3f(e, 1 - abs(e.x) - abs(e.y)); if (n.z < 0) { n = vec3f((1 - abs(n.yx)) * select(vec2f(-1), vec2f(1), n.xy >= vec2f(0)), n.z); } return normalize(n); }
@@ -141,7 +141,7 @@ fn rf(o: u32) -> f32 { return bitcast<f32>(rawVerts[o]); }
 }
 @fragment fn fsWire(i: VOut) -> @location(0) vec4f {
   let w = fwidth(i.bary); let e = smoothstep(vec3f(0), w * 1.3, i.bary); let line = 1 - min(e.x, min(e.y, e.z));
-  if (P.a.x > 0.5) { return vec4f(hashColor(i.tri + i.id * 977u), 1); }        // solid colour per triangle
+  if (P.a.x > 0.5) { return vec4f(hashColor(i.tri + i.id * 977u), 1); }        // solid color per triangle
   if (line < 0.15) { discard; }
   return vec4f(mix(vec3f(0.95, 0.12, 0.08), vec3f(1), P.a.y), line);
 }
@@ -169,7 +169,7 @@ struct Args { verts: u32, kept: atomic<u32>, firstVert: u32, firstInst: u32, out
 @group(1) @binding(2) var<storage, read> pairs: array<vec2u>;       // every (object, cluster) in the level
 @group(1) @binding(3) var<storage, read_write> kept: array<vec4u>;
 @group(1) @binding(4) var<storage, read_write> args: Args;
-@group(1) @binding(5) var pyramid: texture_2d<f32>;                  // farthest depth, in metres, at ever lower resolution
+@group(1) @binding(5) var pyramid: texture_2d<f32>;                  // farthest depth, in meters, at ever lower resolution
 struct Cull { planes: array<vec4f, 4>, vp: mat4x4f, a: vec4f };      // a: tests to run (bits), lod scale, pyramid ready, pair count
 @group(1) @binding(6) var<uniform> K: Cull;
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -204,7 +204,7 @@ SRC.pyramid = /* wgsl */`// Shrinks the depth buffer, keeping the FARTHEST value
   return vec4f(far);
 }
 `;
-SRC.compress = /* wgsl */`// Compresses textures on the GPU. Each 4x4 block keeps two end colours and a 2-bit choice per pixel (BC1), or two such channels (BC5).
+SRC.compress = /* wgsl */`// Compresses textures on the GPU. Each 4x4 block keeps two end colors and a 2-bit choice per pixel (BC1), or two such channels (BC5).
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var<storage, read_write> blocks: array<u32>;
 @group(0) @binding(2) var<uniform> info: vec4u;                      // words per row, two-channel mode, offset
@@ -303,7 +303,7 @@ fn cascadeOf(world: vec3f) -> u32 {
 }
 fn sunVisible(world: vec3f, N: vec3f, pixel: vec2f) -> f32 {
   if (!SHADOWS) { return 1; }
-  let c = cascadeOf(world); let M = F.cascade[c]; let texel = 2 / (length(vec3f(M[0][0], M[1][0], M[2][0])) * F.shadow.z); // size of one shadow pixel in metres
+  let c = cascadeOf(world); let M = F.cascade[c]; let texel = 2 / (length(vec3f(M[0][0], M[1][0], M[2][0])) * F.shadow.z); // size of one shadow pixel in meters
   let p = F.cascade[c] * vec4f(world + N * F.shadow.y * texel, 1);
   let uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); let z = p.z - F.shadow.x;
   if (any(uv < vec2f(0)) || any(uv > vec2f(1)) || z > 1) { return 1; }
@@ -450,14 +450,14 @@ fn shade(s: Surface) -> vec3f {
 }
 `;
 
-SRC.main = /* wgsl */`// Forward rendering: one draw produces the finished colour.
+SRC.main = /* wgsl */`// Forward rendering: one draw produces the finished color.
 @fragment fn fsMain(i: VOut) -> @location(0) vec4f {
   let s = surfaceOf(i);
   let dx = dpdx(i.uv) * materials[instances[i.id].info.x].a.y * 512; let dy = dpdy(i.uv) * materials[instances[i.id].info.x].a.y * 512;
   if (DEBUG == 7u) { let lod = 0.5 * log2(max(dot(dx, dx), dot(dy, dy))); return vec4f(s.albedo * 0.35 + 0.65 * heat(clamp(lod, 0, 8) / 8), 1); }
   if (DEBUG == 8u) { return vec4f(fract(i.uv), 0.25, 1); }
-  if (DEBUG == 16u) { return vec4f(hashColor(i.tri) * (0.4 + 0.6 * max(dot(s.geoNormal, F.sunDir.xyz), 0)), 1); }   // colour per cluster
-  if (DEBUG == 14u) { return vec4f(hashColor(i.id * 7u + 3u), 1); }                       // colour per object
+  if (DEBUG == 16u) { return vec4f(hashColor(i.tri) * (0.4 + 0.6 * max(dot(s.geoNormal, F.sunDir.xyz), 0)), 1); }   // color per cluster
+  if (DEBUG == 14u) { return vec4f(hashColor(i.id * 7u + 3u), 1); }                       // color per object
   if (DEBUG == 15u) { return vec4f(vec3f(i.col.rgb) * 0.2 + 0.8 * hashColor(instances[i.id].info.w) , 1); }
   return vec4f(shade(s), 1);
 }
@@ -469,7 +469,7 @@ struct SkyOut { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
 }
 `;
 
-SRC.gbuffer = /* wgsl */`// Writes surface properties instead of colours. Lighting happens later, once per pixel.
+SRC.gbuffer = /* wgsl */`// Writes surface properties instead of colors. Lighting happens later, once per pixel.
 struct Thin { @location(0) normal: vec4f, @location(1) velocity: vec4f };
 struct Fat { @location(0) normal: vec4f, @location(1) velocity: vec4f, @location(2) albedo: vec4f };
 fn velocityOf(i: VOut) -> vec2f { let a = i.now.xy / i.now.z; let b = i.before.xy / i.before.z; return (a - b) * vec2f(0.5, -0.5); } // in uv units
@@ -661,7 +661,7 @@ SRC.tonemap = /* wgsl */`// The last step: squeeze real light values into what a
 @group(1) @binding(1) var bloomTex: texture_2d<f32>;
 fn aces(x: vec3f) -> vec3f { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0), vec3f(1)); }
 fn encode(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); }
-@fragment fn fs(i: FS) -> @location(0) vec4f {   // P.a: curve, bloom strength, nearest upscale, debug colours
+@fragment fn fs(i: FS) -> @location(0) vec4f {   // P.a: curve, bloom strength, nearest upscale, debug colors
   var c: vec3f; if (P.a.z > 0.5) { c = textureLoad(colorTex, vec2i(i.uv * vec2f(textureDimensions(colorTex))), 0).rgb; } else { c = textureSampleLevel(colorTex, samp, i.uv, 0).rgb; }
   if (P.a.w > 0.5) { return vec4f(clamp(c, vec3f(0), vec3f(1)), 1); }
   c = (c + textureSampleLevel(bloomTex, samp, i.uv, 0).rgb * P.a.y) * F.terms.w;   // exposure
@@ -723,7 +723,7 @@ fn unpackN(x: u32) -> vec3f { return octDecode(unpack2x16snorm(x)); }
 fn isGun(d: f32) -> bool { return select((d < 0.1), (d > 0.9), (F.z.w > 0.5)); }   // the weapon lives in its own slice of depth, inside your body: start its rays in front of you
 fn ahead() -> vec3f { return F.cullPos.xyz + F.cullFwd.xyz * 0.75; }
 struct Lit { color: vec3f, pos: vec3f, n: vec3f, rough: f32, f0: f32, hit: bool };
-fn look(o: vec3f, d: vec3f) -> Lit {                                    // colour seen along one ray
+fn look(o: vec3f, d: vec3f) -> Lit {                                    // color seen along one ray
   let h = trace(o, d, 200, false); if (h.tri == 0xffffffffu) { return Lit(sky(d, 0), o, d, 1, 0, false); }
   let T = tris[h.tri]; var n = normalize(unpackN(T.na) * (1 - h.u - h.v) + unpackN(T.nb) * h.u + unpackN(T.nc) * h.v); if (dot(n, d) > 0) { n = -n; }
   let m = materials[T.mat]; let uv = (T.uv0 * (1 - h.u - h.v) + T.uv1 * h.u + T.uv2 * h.v) * m.a.y; let tint = unpack4x8unorm(T.tint);
@@ -734,7 +734,7 @@ fn look(o: vec3f, d: vec3f) -> Lit {                                    // colou
 }
 fn rnd(s: ptr<function, u32>) -> f32 { *s = *s * 747796405u + 2891336453u; let w = ((*s >> ((*s >> 28u) + 4u)) ^ *s) * 277803737u; return f32((w >> 22u) ^ w) / 4294967296.0; }
 fn aroundNormal(n: vec3f, s: ptr<function, u32>) -> vec3f { let z = rnd(s) * 2 - 1; let a = rnd(s) * 2 * PI; let r = sqrt(max(1 - z * z, 0)); return normalize(n * 1.0001 + vec3f(r * cos(a), r * sin(a), z)); } // more rays where light counts more
-fn path(o: vec3f, d: vec3f, first: i32, last: i32, s: ptr<function, u32>) -> vec3f { // follow light backwards through several bounces
+fn path(o: vec3f, d: vec3f, first: i32, last: i32, s: ptr<function, u32>) -> vec3f { // follow light backward through several bounces
   var w = vec3f(1); var sum = vec3f(0); var ro = o; var rd = d;
   for (var b = 0; b <= last; b++) {
     let h = trace(ro, rd, 200, false); if (h.tri == 0xffffffffu) { if (b >= first) { sum += w * sky(rd, 1); } break; } if (b == last) { break; }
@@ -911,10 +911,10 @@ SRC.remix = /* wgsl */`// Playground: play with the finished picture. Every effe
 @group(1) @binding(0) var src: texture_2d<f32>;
 @group(1) @binding(1) var depthTex: texture_depth_2d;
 fn far(uv: vec2f) -> f32 { return viewDepth(textureLoad(depthTex, vec2i(clamp(uv, vec2f(0), vec2f(0.999)) * F.screen.xy), 0)); }
-@fragment fn fs(i: FS) -> @location(0) vec4f { // P.a: pixel size, colour steps, mirrors, outline   P.b: old TV, heat camera, hue, waves
+@fragment fn fs(i: FS) -> @location(0) vec4f { // P.a: pixel size, color steps, mirrors, outline   P.b: old TV, heat camera, hue, waves
   var uv = i.uv; let aspect = F.outSize.x / F.outSize.y; let t = F.camPos.w;
   if (P.b.w > 0) { uv += vec2f(sin(uv.y * 18 + t * 2), cos(uv.x * 14 + t * 1.6)) * 0.012 * P.b.w; }
-  if (P.a.z > 1) { // kaleidoscope: fold the angle around the centre
+  if (P.a.z > 1) { // kaleidoscope: fold the angle around the center
     var q = (uv - 0.5) * vec2f(aspect, 1); let seg = PI / P.a.z; var a = atan2(q.y, q.x); a = abs((a + 100 * seg) % (2 * seg) - seg); q = vec2f(cos(a), sin(a)) * length(q); uv = abs(fract((q / vec2f(aspect, 1) + 0.5) * 0.5) * 2 - 1); uv = 1 - uv;
   }
   if (P.b.x > 0) { let q = uv * 2 - 1; uv = (q * (1 + 0.10 * P.b.x * dot(q.yx, q.yx))) * 0.5 + 0.5; if (any(uv < vec2f(0)) || any(uv > vec2f(1))) { return vec4f(0, 0, 0, 1); } }
@@ -948,7 +948,7 @@ SRC.mip = /* wgsl */`@group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
 @fragment fn fs(i: FS) -> @location(0) vec4f { return textureSampleLevel(src, samp, i.uv, 0); }
 `;
-SRC.texgen = /* wgsl */`// Paints every texture in the level from maths: a height field becomes colour, normals and roughness.
+SRC.texgen = /* wgsl */`// Paints every texture in the level from math: a height field becomes color, normals and roughness.
 @group(0) @binding(0) var colorOut: texture_storage_2d_array<rgba8unorm, write>;
 @group(0) @binding(1) var normalOut: texture_storage_2d_array<rgba8unorm, write>;
 @group(0) @binding(2) var ormOut: texture_storage_2d_array<rgba8unorm, write>;
