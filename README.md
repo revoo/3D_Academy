@@ -18,13 +18,11 @@ Then open http://localhost:8080.
 
 The course is written in plain JavaScript and WebGPU. It has no build step and does not depend on any libraries.
 
-## How the text is written
+## Guides
 
-- Use American spelling.
-- Start with a picture from everyday life. Give the technical name after it.
-- Put one idea in each sentence. Say who does what.
-- Avoid riddles, slogans, and sentence fragments.
-- Tell the reader what to do, where to look, and what it means.
+- [Lesson design guide](docs/LESSONS.md): how to build a lesson that people can play with
+- [Prose guide](docs/PROSE.md): how to write text that is easy to read
+- [Instructions for agents](AGENTS.md): what an AI agent should read before it changes the course
 
 ## What is in each file
 
