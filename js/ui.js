@@ -38,6 +38,9 @@ import { zoomBenches, zoomWidgets } from './zoom.js';
 import { robotBenches, robotWidgets } from './robot.js';
 import { hearBenches, hearWidgets } from './hear.js';
 import { siliconBenches, siliconWidgets } from './silicon.js';
+import { aiBenches, aiWidgets } from './tinyai.js';
+import { fakeBenches, fakeWidgets } from './fakeit.js';
+import { growBenches, growWidgets } from './grow.js';
 import { partnerBox } from './partner.js';
 import { nextBox } from './coach.js';
 import { FORMAL, pathBar, arrange, formulaBox, clicked, kindOf, mark } from './path.js';
@@ -49,8 +52,8 @@ export const el = (html) => { const t = document.createElement('template'); t.in
 export const fill = i => i.style.setProperty('--at', (i.value - i.min) / (i.max - i.min || 1) * 100 + '%'); // draws the filled part of a slider
 export const num = n => Math.round(n).toLocaleString('en-US'), msf = x => x === undefined ? '–' : x < 10 ? x.toFixed(2) : x < 1000 ? x.toFixed(1) : num(x);
 export const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
-Object.assign(BENCHES, handBenches, boxBench, chipBenches, cheatBenches, timeBenches, landBenches, fabricBenches, motionBenches, splatBenches, wireBenches, shaderBenches, slowBenches, zoomBenches, robotBenches, hearBenches, siliconBenches); Object.assign(widgets, labWidgets, machineWidgets, handWidgets, boxWidgets, askWidgets, builderWidgets, { follow: followWidget, clinic: clinicWidget, sabotage: sabotageWidget, looks: looksWidget, yours: yoursWidget }, chipWidgets, cheatWidgets, timeWidgets, landWidgets, splatWidgets, historyWidgets, wireWidgets, homeWidgets, detectiveWidgets, shaderWidgets, slowWidgets, zoomWidgets, robotWidgets, hearWidgets, siliconWidgets);
-const NOASK = new Set(['die', 'wafer', 'hear', 'robot', 'fall', 'slowlight', 'slowroom', 'echo', 'detective', 'wires', 'takehome', 'history', 'dots', 'learn', 'autores', 'gaze', 'chase', 'loading', 'catch', 'behind', 'filmset', 'chip', 'chipjam', 'chipfix', 'chipreal', 'machine', 'badcog', 'box', 'grid', 'hands', 'clinic', 'sabotage', 'questions', 'worth', 'builder', 'myarena', 'looks', 'yours', 'greymatch', 'workshop', 'handoff', 'judge', 'codeview']);
+Object.assign(BENCHES, handBenches, boxBench, chipBenches, cheatBenches, timeBenches, landBenches, fabricBenches, motionBenches, splatBenches, wireBenches, shaderBenches, slowBenches, zoomBenches, robotBenches, hearBenches, siliconBenches, aiBenches, fakeBenches, growBenches); Object.assign(widgets, labWidgets, machineWidgets, handWidgets, boxWidgets, askWidgets, builderWidgets, { follow: followWidget, clinic: clinicWidget, sabotage: sabotageWidget, looks: looksWidget, yours: yoursWidget }, chipWidgets, cheatWidgets, timeWidgets, landWidgets, splatWidgets, historyWidgets, wireWidgets, homeWidgets, detectiveWidgets, shaderWidgets, slowWidgets, zoomWidgets, robotWidgets, hearWidgets, siliconWidgets, aiWidgets, fakeWidgets, growWidgets);
+const NOASK = new Set(['growagain', 'matchtree', 'forest', 'carve', 'caves', 'city', 'clues', 'ownphoto', 'spot', 'tinyai', 'die', 'wafer', 'hear', 'robot', 'fall', 'slowlight', 'slowroom', 'echo', 'detective', 'wires', 'takehome', 'history', 'dots', 'learn', 'autores', 'gaze', 'chase', 'loading', 'catch', 'behind', 'filmset', 'chip', 'chipjam', 'chipfix', 'chipreal', 'machine', 'badcog', 'box', 'grid', 'hands', 'clinic', 'sabotage', 'questions', 'worth', 'builder', 'myarena', 'looks', 'yours', 'greymatch', 'workshop', 'handoff', 'judge', 'codeview']);
 export class UI {
   constructor(app) {
     this.app = app; app.ui = this; this.store = store; this.done = store.get('gr.done', {}); this.maker = null; this.undoStack = []; this.tick = 0;
