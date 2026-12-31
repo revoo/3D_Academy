@@ -2,9 +2,9 @@
 
 Learn how 3D graphics work by playing with them. You walk around in a small game arena. When you wonder how something works, you can take it apart, change it, and see what breaks.
 
-There are 69 lessons. Most of them start with an experiment. The explanation comes after it, with an everyday picture to hold on to. The math comes last, and you can skip it.
+There are 81 lessons. Most of them start with an experiment. The explanation comes after it, with an everyday picture to hold on to. The math comes last, and you can skip it.
 
-If you have never seen a shader, start with Part 6, "Shaders from zero". You do not need the other parts for it.
+If you have never seen a shader, start with Part 6, "Shaders from zero". You do not need the other parts for it. Part 7, "Follow the light", follows one ray from the sun into your head. You can start with it as well.
 
 ## Run it
 
@@ -97,6 +97,23 @@ Checks: `test/chip.cjs`, `test/cheats.cjs`, `test/cheattime.cjs`, `test/newworld
 | `js/sticks.js`, `js/grow.js` | A renderer for thousands of simple parts, and worlds that grow from rules |
 
 Checks: `test/robot.cjs` (with a stand-in for Claude), `test/new.cjs <dir> <ids>`, `test/win.cjs <ids>`, `test/exercises.cjs [from] [to]`.
+
+### The light train (Part 7)
+
+Twelve stations between the sun and your brain. Most of them work on one shared picture, a terrace in the evening sun.
+
+| File | What it holds |
+| --- | --- |
+| `js/lessons-light.js` | The 12 lessons. A lesson with a `stop` gets a place on the line map |
+| `js/light/world.js` | The terrace, as light and as a finished picture. It is drawn once and kept until the camera moves |
+| `js/light/all.js` | Puts all benches and widgets together, and draws the line map |
+| `js/light/sky.js`, `js/light/pond.js`, `js/light/glass.js`, `js/light/milk.js` | Air on several planets, waves and caustics, glass, gems and soap, and things that light gets lost in |
+| `js/light/bent.js`, `js/light/doors.js` | Black holes and hot roads, and doors to other places |
+| `js/light/lens.js`, `js/light/suitcase.js`, `js/light/screen.js` | A camera, how pictures and films are packed, and the lamps of a screen |
+| `js/light/eye.js`, `js/light/twoeyes.js` | Illusions, and one picture for each eye |
+| `js/light/ride.js` | The whole train: eleven small programs in a row that can be uncoupled, swapped, and broken |
+
+Checks: `node test/names.mjs`, `test/win.cjs sky,pond,glass`, `test/exercises.cjs [from] [to]`.
 
 ### Shaders from zero (Part 6)
 

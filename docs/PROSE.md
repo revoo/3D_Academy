@@ -47,6 +47,18 @@ Use these again when the same idea comes back. Do not invent a second one for th
 | Training a network | A child who learns to finish a jigsaw puzzle with missing pieces |
 | Pasting into a photo | A sticker on a photo of a table |
 | Rules that repeat | Folding a sheet of paper again and again |
+| Why the sky is blue | Ping-pong balls and bowling balls that roll through a field of bottles |
+| Waves on water | A net of rubber bands |
+| Light that bends in glass | A shopping cart that rolls from the sidewalk onto grass at an angle |
+| Light inside milk or skin | Crossing a crowded room with your eyes closed |
+| Gravity and light | A thrown ball, thrown faster and faster |
+| Doors to other places | A picture frame with live video from another room |
+| A pinhole camera | Many drinking straws that point through one small hole |
+| Packed pictures and films | A suitcase that is too small |
+| A screen | A mosaic |
+| What the brain does with a shadow | A kitchen scale that subtracts the bowl |
+| Seeing with two eyes | A finger in front of your nose |
+| A chain of passes | A train whose cars you can take out or swap |
 
 ## 2. Write simple sentences
 
