@@ -2,7 +2,7 @@
 
 Learn how 3D graphics work by playing with them. You walk around in a small game arena. When you wonder how something works, you can take it apart, change it, and see what breaks.
 
-There are 61 lessons. Most of them start with an experiment. The explanation comes after it, with an everyday picture to hold on to. The math comes last, and you can skip it.
+There are 69 lessons. Most of them start with an experiment. The explanation comes after it, with an everyday picture to hold on to. The math comes last, and you can skip it.
 
 If you have never seen a shader, start with Part 6, "Shaders from zero". You do not need the other parts for it.
 
@@ -81,6 +81,22 @@ For the hands-on lessons: `test/machine.cjs`, `test/cogs.cjs`, `test/hood.cjs`, 
 | `js/partner.js` | The lab partner. Uses the page's `sample` capability and stays hidden without it |
 
 Checks: `test/chip.cjs`, `test/cheats.cjs`, `test/cheattime.cjs`, `test/newworlds.cjs`, `test/history.cjs`, `test/wires.cjs`, `test/takehome.cjs`, `test/detective.cjs`, `test/partner.cjs`. The first line of each says how to use it.
+
+### Eight big experiments
+
+| File | What it holds |
+| --- | --- |
+| `js/lessons-big.js` | The eight lessons. This file is loaded last, so it also fills in the lesson numbers |
+| `js/room.js`, `js/slowlight.js` | A small room that rays bounce around in, and light slowed down until you can watch it |
+| `js/zoom.js` | The fall from space to a pebble: four things that break, and four repairs |
+| `js/robot.js` | Teach the robot. Uses the page's `sample` capability. A rule only counts if the robot can quote the learner's own words for it |
+| `js/hear.js` | Sound made of dots and pictures made of dots, with the same mistakes and repairs |
+| `js/silicon.js` | Design your own graphics card. The model is small and simplified on purpose |
+| `js/tinynet.js`, `js/tinyai.js`, `js/tinytrained.js` | A network with about 2,500 numbers that learns to clean grainy pictures, the lab around it, and one that is already trained |
+| `js/fakeit.js` | A toy pasted into a photo, with nine clues that have their own switches |
+| `js/sticks.js`, `js/grow.js` | A renderer for thousands of simple parts, and worlds that grow from rules |
+
+Checks: `test/robot.cjs` (with a stand-in for Claude), `test/new.cjs <dir> <ids>`, `test/win.cjs <ids>`, `test/exercises.cjs [from] [to]`.
 
 ### Shaders from zero (Part 6)
 

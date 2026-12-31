@@ -1,5 +1,5 @@
 // A tiny network that cleans grainy pictures. For each pixel it looks at 25 neighbors and decides how much of each one to mix in.
-// It has 24 small workers and about 2,400 numbers. It learns with plain JavaScript, and the graphics card uses the same numbers to clean the big picture.
+// It has 24 small workers and about 2,500 numbers. It learns with plain JavaScript, and the graphics card uses the same numbers to clean the big picture.
 const { exp, max, min, sqrt, floor, abs } = Math;
 export const K = 25, H = 24, PASSES = 3, I = 78, NA = H * (I + 1), NB = K * (H + 1), NC = PASSES * 3, ALL = NA + NB + NC; // 25 neighbors, 24 workers, 3 kinds of clue per neighbor, 3 rounds, and a trust knob for each clue in each round
 export const STRIDE = 20; // numbers for one pixel: the clean color, the grainy color + is it drawn, depth + direction, surface color, a second grainy color

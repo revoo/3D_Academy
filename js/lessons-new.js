@@ -71,4 +71,4 @@ lab('lighting', 2, { name: 'Follow one pixel', follow: 'light', widget: 'follow'
 lab('shadows', 1, { name: 'Follow one pixel', follow: 'shadow', widget: 'follow', on: { shadowFilter: 'hard', hideGun: true }, text: 'Is this pixel in the sun? Click the arena to choose another one. Compare one in the light with one in the shade.' });
 lab('hdr', 3, { name: 'Follow one pixel', follow: 'value', widget: 'follow', on: { bloom: false, hideGun: true }, world: { lights: 14 }, text: 'Go from an amount of light to the number that your screen receives. Click the arena to choose another pixel.' });
 // write it yourself: one extra tab per exercise
-EXERCISES.forEach((e, i) => { const L = LESSONS.find(l => l.id === e.id); L.labs.push({ name: `Write it: ${e.title.replace(/\?$/, '')}`, pen: true, bench: 'exercise', x: { ex: i }, widget: 'exercise', text: e.say }); });
+EXERCISES.forEach((e, i) => { const L = LESSONS.find(l => l.id === e.id); L?.labs.push({ name: `Write it: ${e.title.replace(/\?$/, '')}`, pen: true, bench: 'exercise', x: { ex: i }, widget: 'exercise', text: e.say }); });

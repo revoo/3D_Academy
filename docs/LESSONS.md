@@ -138,7 +138,7 @@ A lesson also has parts in other files:
 
 `js/predict.js` finds a lab by its name, written as `lesson id/lab name`. If you rename a lab, change it there too. Search for the old name in `js` and `test`.
 
-To mention another lesson, write its id in curly brackets, such as `{crowds}`. The course turns it into "lesson 16". This works in `problem`, in `idea`, and in the `text` of a lab.
+To mention another lesson, write its id in curly brackets, such as `{crowds}`. The course turns it into "lesson" and the number it has at that moment. This works in `problem`, in `idea`, and in the `text` of a lab.
 
 ## Checks to run
 

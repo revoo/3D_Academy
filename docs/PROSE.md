@@ -40,6 +40,13 @@ Use these again when the same idea comes back. Do not invent a second one for th
 | A shader | People in a stadium who each hold up one colored card |
 | Distance to a shape | Walking near a lake in fog, with a phone that says how far away the shore is |
 | Ray marching | A dark room, and a friend who calls out the distance to the nearest thing |
+| Light that bounces | A stone that falls into a pond, and a ring that comes back from the edge |
+| Detail at any distance | A map that you unfold step by step |
+| Too few samples | Wagon wheels in old movies that seem to turn backward |
+| Balance on a chip | A small restaurant with stoves, a pantry, and one door for deliveries |
+| Training a network | A child who learns to finish a jigsaw puzzle with missing pieces |
+| Pasting into a photo | A sticker on a photo of a table |
+| Rules that repeat | Folding a sheet of paper again and again |
 
 ## 2. Write simple sentences
 
