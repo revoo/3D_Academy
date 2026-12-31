@@ -1,0 +1,13 @@
+// Headless check: every renderer feature must run without a WebGPU validation error.
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..'), types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+exports.open = async (page = 'test/smoke.html', vp = { width: 800, height: 450 }, before) => {
+  const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d || ''); }); }).listen(0);
+  const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=vulkan'] }), p = await b.newPage({ viewport: vp }); p.on('pageerror', e => console.log('PAGEERROR', e.stack)); p.on('console', m => { if (['error', 'warning'].includes(m.type())) console.log('CONSOLE', m.text().slice(0, 600)); });
+  if (!process.env.MOTION) await p.emulateMedia({ reducedMotion: 'reduce' }); if (!process.env.GUESS) await p.addInitScript(() => { try { if (!localStorage.getItem('gr.guess')) localStorage.setItem('gr.guess', '"off"'); } catch {} }); await before?.(p); await p.goto(`http://localhost:${srv.address().port}/${page}`); return { b, p, close: async () => { await b.close(); srv.close(); } };
+};
+// Reads a view's finished texture straight from the GPU, because headless screenshots of WebGPU canvases come out black.
+exports.snap = async (p, file, view = 'B', present = false) => {
+  const url = await p.evaluate(async ([view, present]) => { const a = window.app, d = a.g.device; let t = a.bench.on ? await a.bench.grab() : a.r.views[view].outE.tex; if (present && !a.bench.on) { t = await a.r.capture(() => a.draw(0)); } const w = t.width, h = t.height, row = Math.ceil(w * 4 / 256) * 256, b = d.createBuffer({ size: row * h, usage: 9 }), e = d.createCommandEncoder(); e.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [w, h]); d.queue.submit([e.finish()]); await b.mapAsync(1); const s = new Uint8Array(b.getMappedRange()), o = new Uint8ClampedArray(w * h * 4), bgr = t.format.startsWith('bgra'); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * row + x * 4, j = (y * w + x) * 4; o[j] = s[i + (bgr ? 2 : 0)]; o[j + 1] = s[i + 1]; o[j + 2] = s[i + (bgr ? 0 : 2)]; o[j + 3] = 255; } b.destroy(); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(o, w, h), 0, 0); return c.toDataURL('image/png'); }, [view, present]);
+  fs.writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
+};

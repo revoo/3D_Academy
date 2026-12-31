@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3D Academy</title>
+<meta name="claude:search" content="An interactive course of 61 lessons on real-time 3D graphics, set inside a small first-person shooter arena. Lessons let you switch each rendering technique on and off, compare both sides, read GPU time per pass and see what the GPU draws. Includes write-it-yourself shader exercises, guess-the-cost predictions with a calibration chart, worked examples that follow one real pixel, a clinic of broken frames to diagnose, a map of ideas and a hover glossary. A playground and a block-based visual maker follow, and the last part teaches shaders from zero: a Shadertoy-style workbench with a live picture beside every line of code, ten lessons, twenty pictures to recreate and broken shaders to repair. White or near-black pages, deep Prussian blue, serif titles, and a glowing animated 3D figure for every lesson that can be spun by hand. Light and dark modes, and a switch that stops all motion. Formerly called Graphics range.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script>try{const m=JSON.parse(localStorage.getItem("gr.mode"));if(m==="light"||m==="dark")document.documentElement.dataset.mode=m}catch{}{let s=matchMedia("(prefers-reduced-motion: reduce)").matches;try{s=JSON.parse(localStorage.getItem("gr.still"))??s}catch{}if(s)document.documentElement.dataset.still=""}</script>
+</head>
+<body>
+<div id="intro"><canvas aria-hidden="true"></canvas><p class="serif">3D Academy</p><small>61 lessons in real-time graphics</small></div>
+<header id="top">
+  <strong><canvas id="logo" aria-hidden="true"></canvas>3D Academy</strong>
+  <button id="prev">Previous</button>
+  <button id="contents" aria-haspopup="dialog"></button>
+  <button id="next">Next</button>
+  <span id="progress"></span>
+  <button id="motion"><i aria-hidden="true"></i></button>
+  <button id="mode"><i aria-hidden="true"></i></button>
+</header>
+<main>
+  <section id="play" aria-label="Game view">
+    <div id="bar" role="toolbar" aria-label="View controls"></div>
+    <div id="stage">
+      <canvas id="view" tabindex="0" aria-label="Arena. Click to play, move with W A S D, look with the mouse."></canvas>
+      <canvas id="art" hidden aria-label="Your visual"></canvas>
+      <canvas id="bench" hidden aria-label="Experiment"></canvas>
+      <canvas id="ink" hidden aria-label="Notes and handles over the experiment"></canvas>
+      <div id="cross" aria-hidden="true"></div>
+      <div id="pin" hidden aria-hidden="true"></div>
+      <div id="sides" hidden><span id="sideOff"></span><span id="sideOn"></span></div>
+      <div id="pickCard" hidden></div>
+      <div id="stick" hidden aria-hidden="true"><i></i></div>
+      <p id="hint">Click the arena to play. W A S D moves, the mouse looks, Esc lets go.</p>
+      <div id="toast" role="status"></div>
+      <div id="sweep" aria-hidden="true"></div>
+    </div>
+    <div id="meters"></div>
+  </section>
+  <aside id="lesson" aria-label="Lesson"></aside>
+</main>
+<dialog id="syllabus" aria-labelledby="sylT"><header><canvas id="peek" aria-hidden="true"></canvas><h2 id="sylT">Contents</h2><p id="peekName"></p><p id="peekSay"></p><button id="sylClose">Close</button></header><div class="parts"></div></dialog>
+<canvas id="fx" hidden aria-hidden="true"></canvas>
+<div id="blocked" hidden><div><h1>This page needs WebGPU</h1><p id="blockedWhy"></p><p>Current desktop versions of Chrome and Edge support it. Safari 26 and recent Firefox do on many machines. If you are already on one of those, check that hardware acceleration is switched on in the browser's settings.</p></div></div>
+<script type="module" src="js/decor.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

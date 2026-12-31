@@ -1,0 +1,2 @@
+// Runs one lab of a bench lesson and saves a real screenshot plus any errors. usage: node bench2.cjs lesson first last outprefix [light|dark]
+const { spawnSync } = require('child_process'); const [, , id, a, b, out, scheme] = process.argv; for (let i = +a; i <= +b; i++) { const r = spawnSync('timeout', ['-k', '2', '-s', 'KILL', '40', 'node', __dirname + '/page.cjs', `${out}${i}.png`, '1300x860', id, i, scheme || 'light'], { encoding: 'utf8' }); console.log(i, (r.stdout + r.stderr).split('\n').filter(l => l && !/ERR_F/.test(l)).join(' | ').slice(0, 500)); }
