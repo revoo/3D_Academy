@@ -3,6 +3,7 @@ import './lessons-new.js';
 import './lessons-more.js';
 import './lessons-shaders.js';
 import './lessons-big.js';
+import './lessons-light.js';
 import { UI } from './ui.js';
 const $ = id => document.getElementById(id), show = why => { $('blocked').hidden = false; $('blockedWhy').textContent = why; };
 let seen = 0; window.errs = [];
