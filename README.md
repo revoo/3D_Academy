@@ -35,6 +35,7 @@ The course is written in plain JavaScript and WebGPU. It has no build step and d
 | `js/scene.js`, `js/geometry.js`, `js/bvh.js` | The level, models and robots, and the ray tracing tree |
 | `js/app.js` | Input, cameras, pixel gun, overlays, frame loop |
 | `js/ui.js`, `js/widgets.js` | Lesson panel, timing panel, instruments |
+| `js/hud.js` | The list of keys over the picture (H) and the optional stats (I): FPS, slowest pictures, graph, GPU and CPU time, and more. To add a stat, add one line to `STATS` |
 | `js/decor.js` | The decoration: a glowing figure per lesson, the six solids, sparks, the opening. Freezes during play and measurements |
 | `js/maker.js` | The block-based visual maker |
 | `js/lessons-new.js` | Lessons 9, 12, 19, 25 and the clinic, plus the worked-example and write-it tabs added to every lesson. Lesson numbers in text are written `{id}` |
@@ -61,7 +62,7 @@ The look lives in `css/app.css`: the colors, light and dark, are the variables a
 
 Checks (Node, Playwright and its Chromium): `node test/features.cjs`, `test/lessons.cjs`, `test/stress.cjs break|wild|tools`, `test/play.cjs`, `test/maker.cjs <dir>`, `test/contrast.cjs` (text contrast in light and dark), `test/page.cjs out.png 1440x900 shadows 0 dark` (a screenshot), `test/figures.cjs out.png` (every lesson figure). Animations are off in tests unless `MOTION=1`. The first two accept `part/parts`, a screenshot folder and a comma-separated list. They use a software GPU, so they check correctness, not speed.
 
-Newer checks: `test/new.cjs <dir> <ids>` (labs with a bench), `test/exercises.cjs` (answers pass, mistakes are recognized), `test/clinic.cjs <dir> 0 18` (broken against cured), `test/follow.cjs <dir>` (sums against real pixels), `test/win.cjs <ids>` (every challenge can be won).
+Newer checks: `test/new.cjs <dir> <ids>` (labs with a bench), `test/exercises.cjs` (answers pass, mistakes are recognized), `test/clinic.cjs <dir> 0 18` (broken against cured), `test/follow.cjs <dir>` (sums against real pixels), `test/win.cjs <ids>` (every challenge can be won), `test/hud.cjs` (keys and stats).
 
 For the hands-on lessons: `test/machine.cjs`, `test/cogs.cjs`, `test/hood.cjs`, `test/ask.cjs`, `test/formulas.cjs`, `test/boxsheet.cjs`, `test/builder.cjs`, `test/builder2.cjs`, `test/faults.cjs`, `test/workshop.cjs sab|looks|photo|model <prefix>`. Each file starts with how to run it.
 

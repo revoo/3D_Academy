@@ -25,7 +25,7 @@ export class Bench {
   }
   get on() { return !!this.inst; }
   start(name) { this.stop(); this.ctx ||= (() => { const c = this.c.getContext('webgpu'); c.configure({ device: this.d, format: this.fmt, alphaMode: 'opaque' }); return c; })(); this.c.hidden = this.k.hidden = false; this.timer.reset(); this.cpu = { A: {}, B: {} }; this.t = 0; this.n = 0; this.name = name; this.inst = BENCHES[name](this) || {}; }
-  stop() { if (!this.inst) return; this.inst.end?.(); this.inst = null; this.c.hidden = this.k.hidden = true; }
+  stop() { this.walker = null; if (!this.inst) return; this.inst.end?.(); this.inst = null; this.c.hidden = this.k.hidden = true; }
   opts(side) { return side === 'A' ? { ...this.app.X, ...this.app.Xoff } : this.app.X; }
   // ---------- pointer ----------
   watch() {
