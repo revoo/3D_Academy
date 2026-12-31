@@ -16,6 +16,7 @@ export const BASE = {
   fog: 0, fogSteps: 32, fogForward: .5, fogSlice: -1, fogHalf: true, fogNoise: true, autoExposure: false, adaptSpeed: 1.5,
   linear: true, levels: 256, dither: false, ditherLive: false, flipNormal: false, boundsScale: 1, swarm: 'none', swarmN: 20000, swarmBounce: .6, swarmHit: true,
   noDraw: false, noSky: false, skyAt: '', noCamera: false, // only for the engine builder
+  yank: [], hooked: true, airSpread: 1.4, airFall: .28, airWisps: 0, airWispSize: 3, airWind: .12, airSun: true, airShadow: true, airSky: true, airLamps: false, airForward: true, airHide: true, airLook: 'off', // free play
   view: 'final',
 };
 export const SHADER_VIEWS = { ambient: 1, sunlight: 2, reflection: 3, lamps: 4, cascades: 5, lightcount: 6, mips: 7, uv: 8, normal: 9, albedo: 10, rough: 11, metal: 12, cavity: 13, objects: 14, joints: 15, clusters: 16, indirect: 17, through: 18 };

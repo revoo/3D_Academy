@@ -2,7 +2,7 @@
 import { v3, m4, rng, clamp } from './math.js';
 import { Meshes, poseRobot } from './geometry.js';
 import { TriSoup, buildBVH } from './bvh.js';
-export const CAP = 8192, MAXBOTS = 2400, BAKED = 64, JN = 11, INST = 40;
+export const TOYS = 400, CAP = 8192, MAXBOTS = 2400, BAKED = 64, JN = 11, INST = 40;
 const BONE0 = BAKED * JN, SLOTS = MAXBOTS + 2;
 export const BONES_TOTAL = BONE0 + 2 * SLOTS * JN;
 // materials: [texture layer, uv scale, roughness, metalness], [normal strength, glow]
@@ -95,6 +95,7 @@ export class Scene {
     this.door = this.item('sliding door', M.box([.12, 3, 3.4]), 'gunmetal', m4.move(-19.6, 1.5, 19.3), { tint: [.55, .56, .6], group: 'door' }); this.doorBox = { lo: [0, 0, 0], hi: [0, 0, 0] }; this.solid.push(this.doorBox); this.doorAt = 1;
     this.bulb = this.item('lamp', M.sphere(1), 'glow', m4.id(), { tint: [1, .75, .45], shadow: false, on: false, group: 'lamp' }); this.tube = this.item('tube light', M.pillar(1, 1), 'tube glass', m4.id(), { tint: [1, .86, .7], shadow: false, on: false, group: 'lamp' });
     this.world = this.items.length;
+    this.toyAt = this.items.length; for (let i = 0; i < TOYS; i++) this.item('toy', M.box([1, 1, 1]), 'paint', m4.id(), { group: 'toy', on: false }); // free play: spare objects, switched on when you spawn something
   }
   slotBase(slot, half) { return BONE0 + (half * SLOTS + slot) * JN; }
   groundAt(x, z, y = 1) { let g = 0; for (const s of this.solid) if (x > s.lo[0] - .25 && x < s.hi[0] + .25 && z > s.lo[2] - .25 && z < s.hi[2] + .25 && s.hi[1] <= y + .45 && s.hi[1] > g) g = s.hi[1]; return g; }
@@ -105,10 +106,10 @@ export class Scene {
   }
   rayBots(o, d, far) { let best = null; const n = this.W.bots; for (let i = 0; i < n; i++) { const b = this.bots[i]; if (b.dead) continue; const p = b.pos, ex = p[0] - o[0], ez = p[2] - o[2], dl = d[0] * d[0] + d[2] * d[2]; if (dl < 1e-6) continue; const t = (ex * d[0] + ez * d[2]) / dl; if (t < 0 || t > far) continue; const x = o[0] + d[0] * t - p[0], z = o[2] + d[2] * t - p[2], y = o[1] + d[1] * t - p[1]; if (x * x + z * z < .11 && y > 0 && y < 1.85 && (!best || t < best.t)) best = { t, b, head: y > 1.52 }; } return best; }
   shoot(eye, dir, muzzle) {
-    this.shots++; this.flash = 1; this.flashPos = muzzle; const w = this.raySolid(eye, dir), h = this.rayBots(eye, dir, w.t), t = h ? h.t : w.t, at = v3.mad(eye, dir, t); let result = 'miss';
+    this.shots++; this.flash = 1; this.flashPos = muzzle; const w = this.raySolid(eye, dir), toy = this.toys?.shot(eye, dir, w.t), h = toy ? null : this.rayBots(eye, dir, w.t), t = toy ? toy.t : h ? h.t : w.t, at = v3.mad(eye, dir, t); let result = 'miss';
     this.lastHit = { at, n: h ? v3.mul(dir, -1) : w.n, hit: !!h || w.hit }; this.sparks.push({ a: muzzle, b: at, life: .07, max: .07, kind: 'tracer' });
     if (h) { h.b.hp -= h.head ? 3 : 1; h.b.hurt = 1; result = h.head ? 'head' : 'hit'; if (h.b.hp <= 0) { h.b.dead = .001; this.kills++; result = 'kill'; } }
-    else if (w.hit) { const it = this.holes[this.holeN++ % this.holes.length], n = w.n, yaw = Math.atan2(n[0], n[2]), pitch = -Math.asin(clamp(n[1], -1, 1)); it.model = m4.trs(v3.mad(at, n, .006), yaw, .045, pitch); it.prev = it.model; it.on = true; this.bounds(it); this.write(it); this.holesDirty = true; }
+    else if (toy) result = 'hit'; else if (w.hit) { const it = this.holes[this.holeN++ % this.holes.length], n = w.n, yaw = Math.atan2(n[0], n[2]), pitch = -Math.asin(clamp(n[1], -1, 1)); it.model = m4.trs(v3.mad(at, n, .006), yaw, .045, pitch); it.prev = it.model; it.on = true; this.bounds(it); this.write(it); this.holesDirty = true; }
     for (let i = 0; i < 9; i++) { const v = [Math.random() - .5, Math.random() - .2, Math.random() - .5]; this.sparks.push({ p: [...at], v: v3.mad(v3.mul(v, 4), h ? v3.mul(dir, -1) : w.n, 2), life: .25 + Math.random() * .3, max: .5, kind: 'spark' }); }
     return result;
   }
@@ -121,7 +122,7 @@ export class Scene {
     for (const p of this.puffs) { p.age += dt; p.p[0] += p.v[0] * dt; p.p[1] += p.v[1] * dt; p.p[2] += p.v[2] * dt; p.v[1] *= 1 - .25 * dt; p.rot += p.spin * dt; } this.puffs = this.puffs.filter(p => p.age < p.life);
   }
   step(dt, player, camMode) { // advance everything by dt seconds (0 = paused)
-    const W = this.W, t0 = performance.now(); this.frame++; this.time += dt * W.speed; const d = dt * W.speed, half = this.frame & 1;
+    const W = this.W, t0 = performance.now(); this.frame++; this.toys?.step(dt * W.speed, player); this.time += dt * W.speed; const d = dt * W.speed, half = this.frame & 1;
     const cpu = W.anim === 'cpu'; let anim = 0;
     for (let i = 0; i < MAXBOTS; i++) {
       const b = this.bots[i], it = b.it; if (i >= W.bots) { it.on = false; b.jump = true; continue; } it.on = true; it.prev = it.model;
@@ -150,7 +151,7 @@ export class Scene {
     this.bulb.on = W.lamp; const sw = Math.sin(this.time * .9) * .5; this.lampPos = W.lampAt ? [...W.lampAt] : [-13.2 + sw, 2.3 + Math.abs(sw) * .1, .5]; this.bulb.prev = this.bulb.model; this.bulb.model = m4.trs(this.lampPos, 0, .08); this.bounds(this.bulb); this.write(this.bulb);
     const tl = W.tubeLen / 2; this.tubeEnds = [[W.tubeAt[0] - tl, W.tubeAt[1], W.tubeAt[2]], [W.tubeAt[0] + tl, W.tubeAt[1], W.tubeAt[2]]]; this.tube.on = W.area; this.tube.prev = this.tube.model; this.tube.model = m4.trs(W.tubeAt, 0, [W.tubeRad, W.tubeLen + W.tubeRad * 1.4, W.tubeRad], 0, Math.PI / 2); this.bounds(this.tube); this.write(this.tube);
     // lights
-    const L = this.lightData; let n = 0; const put = (p, r, c, k) => { L.set([...p, r, c[0] * k, c[1] * k, c[2] * k, 0], n++ * 8); };
+    const L = this.lightData; let n = 0; const put = (p, r, c, k) => { L.set([...p, r, c[0] * k, c[1] * k, c[2] * k, 0], n++ * 8); }; this.toys?.lamps(put);
     for (let i = 0; i < this.orbs.length; i++) { const q = this.orbs[i], on = i < W.lights; if (!on && !q.it.on) continue; q.it.on = on; if (!on) continue; const a = this.time * q.s * .5 + i, p = [(q.x - .5) * 50 + Math.sin(a) * 3, q.y + Math.sin(a * 2.1) * .4, (q.z - .5) * 52 + Math.cos(a * .8) * 3]; const beat = W.disco ? .4 + 1.2 * Math.max(0, Math.sin(this.time * 6 + i)) : 1; q.it.prev = q.it.model; q.it.model = m4.trs(p, 0, .06); q.it.c = p; q.it.r = .06; q.it.lo = v3.sub(p, [.06, .06, .06]); q.it.hi = v3.add(p, [.06, .06, .06]); this.write(q.it); put(p, W.lightRadius, q.c, 5 * beat); }
     if (this.flash > .02) { put(this.flashPos, 9, [1, .72, .4], 28 * this.flash); } this.flash *= Math.exp(-dt * 26); this.nlights = n;
     // smoke, sparks, glass -> quads, unsorted
@@ -160,14 +161,14 @@ export class Scene {
   buildQuads(right, up, eye) {
     const q = []; const add = (c, kind, r, u, seed, col, a) => q.push({ c, kind, r, u, seed, col, a, d: v3.dist(c, eye) });
     for (const p of this.puffs) { const k = p.age / p.life, s = p.size * (.5 + k * 1.1), ca = Math.cos(p.rot) * s, sa = Math.sin(p.rot) * s; add(p.p, 0, v3.mad(v3.mul(right, ca), up, sa), v3.mad(v3.mul(up, ca), right, -sa), p.seed, [.86, .86, .88], .5 * Math.min(1, k * 8) * (1 - k * k)); }
-    for (const s of this.sparks) { const k = s.life / s.max; if (s.kind === 'tracer') { const ax = v3.sub(s.b, s.a), mid = v3.lerp(s.a, s.b, .5), side = v3.norm(v3.cross(ax, v3.sub(mid, eye))); add(mid, 1, v3.mul(side, .02), v3.mul(ax, .5), 0, [9, 5, 2.4], k); } else { const v = v3.mul(s.v, .012), side = v3.mul(v3.norm(v3.cross(v, v3.sub(s.p, eye))), .012); add(s.p, 1, side, v, 0, [14, 7, 2.5], k); } }
+    this.toys?.panes(add); for (const s of this.sparks) { const k = s.life / s.max; if (s.kind === 'tracer') { const ax = v3.sub(s.b, s.a), mid = v3.lerp(s.a, s.b, .5), side = v3.norm(v3.cross(ax, v3.sub(mid, eye))); add(mid, 1, v3.mul(side, .02), v3.mul(ax, .5), 0, [9, 5, 2.4], k); } else { const v = v3.mul(s.v, .012), side = v3.mul(v3.norm(v3.cross(v, v3.sub(s.p, eye))), .012); add(s.p, 1, side, v, 0, [14, 7, 2.5], k); } }
     if (this.flash > .15 && this.flashPos) add(this.flashPos, 1, v3.mul(right, .16 * this.flash), v3.mul(up, .16 * this.flash), 0, [30, 17, 7], this.flash);
     if (this.W.glass) [[-1.2, 7.4, [.9, .1, .06]], [0, 6.2, [.95, .95, .95]], [1.2, 5, [.08, .25, .75]]].forEach(([x, z, c]) => add([x, 1.5, z], 2, [1.1, 0, 0], [0, 1.4, 0], 0, c, .45));
     return q;
   }
-  staticBVH() { if (this._sb) return this._sb; const s = new TriSoup(60000); for (let i = 0; i < this.dynStart; i++) { const it = this.items[i]; if (it.group !== 'decal') s.addMesh(it.lods[it.lods.length - 1], it.model, it.mat, it.tint); } return this._sb = buildBVH(s); }
+  staticBVH() { if (this._sb) return this._sb; const s = new TriSoup(60000); for (let i = 0; i < this.dynStart; i++) { const it = this.items[i]; if (it.group !== 'decal' && it.on) s.addMesh(it.lods[it.lods.length - 1], it.model, it.mat, it.tint); } return this._sb = buildBVH(s); }
   dynamicBVH(nodeBase, triBase) {
-    const t0 = performance.now(), s = this._ds ||= new TriSoup(9000); s.n = 0; const near = this.bots.slice(0, Math.min(12, this.W.bots)).map(b => b.it); const me = this.me.on || !this.hideMe; if (me) { near.push(this.me); for (const g of this.gun3) s.addMesh(g.lods[0], g.model, g.mat, g.tint); }
-    s.addMesh(this.door.lods[0], this.door.model, this.door.mat, this.door.tint); for (const it of near) s.addMesh(it.lods[2], it.model, it.mat, it.tint, { data: this.bones, base: it.bone }); const b = buildBVH(s, nodeBase, triBase, 4); this.cpu.bvh += (performance.now() - t0 - this.cpu.bvh) * .1; return b;
+    const t0 = performance.now(), s = this._ds ||= new TriSoup(14000); s.n = 0; const near = this.bots.slice(0, Math.min(12, this.W.bots)).map(b => b.it); const me = this.me.on || !this.hideMe; if (me) { near.push(this.me); for (const g of this.gun3) s.addMesh(g.lods[0], g.model, g.mat, g.tint); }
+    s.addMesh(this.door.lods[0], this.door.model, this.door.mat, this.door.tint); for (const it of near) s.addMesh(it.lods[2], it.model, it.mat, it.tint, { data: this.bones, base: it.bone }); this.toys?.soup(s); const b = buildBVH(s, nodeBase, triBase, 4); this.cpu.bvh += (performance.now() - t0 - this.cpu.bvh) * .1; return b;
   }
 }

@@ -10,6 +10,7 @@ function keysFor(ui) {
   if (ui.L.maker && !$('art').hidden || ui.L.shaders) return null;
   if (a.bench.on) { const w = a.bench.walker, k = I?.keys || (w ? w.fly ? 'fly' : 'walk' : ''); if (!k) return null;
     return [['Move', [...(k === 'forward' ? [['W', 'w', 'Walk forward']] : MOVE.slice(0, 2)), ...(k === 'fly' ? [['E Q', 'e q', 'Up and down']] : []), ['Drag', '', 'Look around']]], ['Test', [...off, ...TIME]]]; }
+  if (ui.desk?.on) return [['Move', [...MOVE.slice(0, 3), ['V', 'v', 'Your body from behind'], ['C', 'c', 'Fly']]], ['Tools', [['4 5 6 7', '4 5 6 7', 'Hand, place, paint, remove'], ['1 2', '1 2', 'Rifle, pixel gun'], ['Right drag', '', 'Look around'], ['Right click', '', 'Freeze a toy'], ['Wheel', '', 'Nearer or farther'], ['B', 'b', 'Blast'], ['Z', 'z', 'Undo']]], ['Test', [...(ui.desk.before ? COMPARE : []), ...TIME.filter(q => q[0] !== 'R'), ['Tab', 'tab', 'Hide the desk']]]];
   const free = a.camMode === 'free', gun = a.tool === 'rifle';
   return [['Move', [...MOVE.slice(0, free ? 1 : 3), ...(free ? [['E Q', 'e q', 'Up and down']] : []), ['Mouse', '', 'Look'], ['Esc', '', 'Free the mouse'], ['V', 'v', 'First or third person'], ['C', 'c', free ? 'Back to your body' : 'Leave your body']]],
     ['Use', [['Click', '', gun ? 'Shoot' : 'Look into a pixel'], ['G', 'g', 'Smoke grenade'], ['F', 'f', 'Flashlight'], ['1 2 3', '1 2 3', 'Rifle, pixel gun, hood']]],

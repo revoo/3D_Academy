@@ -69,7 +69,7 @@ export class Timer {
       for (const k in e) if (!now[view][k]) delete e[k];
       for (const k in now[view]) { const x = now[view][k]; e[k] = e[k] ? { ms: e[k].ms + (x.ms - e[k].ms) * .06, debug: x.debug } : { ...x }; }
       const s = this.span[view]; this.span[view] = s === undefined ? tot[view] || 0 : s + ((tot[view] || 0) - s) * .06;
-      for (const f of this.listeners) f(view, tot[view] || 0);
+      for (const f of this.listeners) f(view, tot[view] || 0, now[view]);
     }
   }
   reset(view) { if (view) { delete this.ema[view]; delete this.span[view]; } else { this.ema = {}; this.span = {}; } }

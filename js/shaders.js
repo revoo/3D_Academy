@@ -30,6 +30,8 @@ struct Frame {
   fog: vec4f,         // density, steps, forward scattering, slice depth (-1 = all)
   probe: vec4f,       // where the reflection probe was captured
   tw: array<vec4f, 16>, // numbers you can drag while "the hood" is open
+  knob: array<vec4f, 14>, // free play: four knobs for every hook
+  air: array<vec4f, 10>,  // free play: step spacing, height falloff, wisps, wisp size / clouds, wind, lamps in the air / one ball (x, y, z, radius) per cloud
 };
 struct Instance { model: mat4x4f, prev: mat4x4f, tint: vec4f, info: vec4u }; // info: material, flags, bones, previous bones
 struct Light { pos: vec4f, color: vec4f };   // pos.w = radius
@@ -837,18 +839,49 @@ SRC.fog = /* wgsl */`// Volumetric light: walk along the view ray and ask at eve
 @group(1) @binding(1) var shadowMap: texture_depth_2d_array;
 @group(1) @binding(2) var spotMap: texture_depth_2d_array;
 @group(1) @binding(3) var cmpS: sampler_comparison;
+@group(1) @binding(4) var<storage, read> lamps: array<vec4f>;    // position and reach, then color
 override CASCADES: u32 = 3;
+override SUN: bool = true;        // each part of the job can be taken out
+override SUN_SHADOW: bool = true;
+override SKYLIGHT: bool = true;
+override TORCH: bool = true;
+override LAMPS: bool = false;
+override FORWARD: bool = true;
+override HIDE: bool = true;
+override WISPS: bool = false;
+override CLOUDS: bool = false;
+override LOOK: u32 = 0;           // 1 how thick, 2 how much sun, 3 how much gets through, 4 the steps
 fn sunAt(p: vec3f) -> f32 { let d = dot(p - F.cullPos.xyz, F.cullFwd.xyz); var c = 0u; for (var i = 0u; i < CASCADES - 1u; i++) { if (d > F.splits[i]) { c = i + 1u; } } let q = F.cascade[c] * vec4f(p, 1); let uv = vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); if (any(uv < vec2f(0)) || any(uv > vec2f(1))) { return 1; } return textureSampleCompareLevel(shadowMap, cmpS, uv, c, q.z - 0.0004); }
 fn torchAt(p: vec3f) -> f32 { if (F.flashPos.w < 0.5) { return 0; } let d = F.flashPos.xyz - p; let r2 = dot(d, d); let cone = smoothstep(0.90, 0.97, dot(-d / sqrt(r2), F.flashDir.xyz)); if (cone <= 0) { return 0; } var vis = 1.0; if (F.gi.w > 0.5) { let q = F.spot[0] * vec4f(p, 1); vis = textureSampleCompareLevel(spotMap, cmpS, vec2f(q.x / q.w * 0.5 + 0.5, 0.5 - q.y / q.w * 0.5), 0, q.z / q.w - 0.0003); } return cone * vis * 14 / (r2 + 1.5); }
 fn phase(c: f32, g: f32) -> f32 { return (1 - g * g) / (4 * PI * pow(1 + g * g - 2 * g * c, 1.5)); }       // air scatters mostly forward
+fn h3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
+fn puff(p: vec3f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3 - 2 * f); let e = vec2f(0, 1); return mix(mix(mix(h3(i), h3(i + e.yxx), u.x), mix(h3(i + e.xyx), h3(i + e.yyx), u.x), u.y), mix(mix(h3(i + e.xxy), h3(i + e.yxy), u.x), mix(h3(i + e.xyy), h3(i + 1), u.x), u.y), u.z); }
+fn wisps(p: vec3f) -> f32 { let q = p / F.air[0].w + vec3f(F.camPos.w * F.air[1].y, 0, F.camPos.w * F.air[1].y * 0.4); return puff(q) * 0.65 + puff(q * 2.7 + 9) * 0.35; }
+fn density(p: vec3f) -> f32 {
+  var thick = F.fog.x * (0.35 + 0.65 * exp(-max(p.y, 0) * F.air[0].y)) * select(1.0, 5.0, F.fog.w >= 0);
+  if (WISPS) { thick *= mix(1.0, pow(wisps(p), 3) * 6, F.air[0].z); }
+  if (CLOUDS) { for (var k = 0; k < i32(F.air[1].x); k++) { let c = F.air[2 + k]; let d = length(p - c.xyz) / c.w; if (d < 1) { let n = puff((p - c.xyz) * 2.2 / max(c.w, 0.4) + f32(k) * 7 + F.camPos.w * 0.15); thick += smoothstep(1.0, 0.45, d + (n - 0.5) * 0.7) * 2.6; } } }
+  return thick;
+}
+fn lampAir(p: vec3f, ray: vec3f) -> vec3f { var sum = vec3f(0); for (var k = 0; k < i32(F.air[1].z); k++) { let l = lamps[k * 2]; let d = l.xyz - p; let r2 = dot(d, d); let w = max(1 - r2 / (l.w * l.w), 0); sum += lamps[k * 2 + 1].rgb * w * w / (r2 + 0.08); } return sum * 0.05; }
 @fragment fn fs(i: FS) -> @location(0) vec4f {
   let d = textureLoad(depthTex, vec2i(i.uv * F.screen.xy), 0); let world = worldAt(i.uv, select(d, mix(0.5, F.z.z, 0.98), d == F.z.z)); var ray = world - F.camPos.xyz; let whole = length(ray); ray /= whole; let far = min(select(whole, 60.0, d == F.z.z), 60.0);
-  let steps = i32(F.fog.y); let noise = select(0.5, hash(i.pos.xy + F.jitter.w * 5.588), P.a.x > 0.5); var clear = 1.0; var light = vec3f(0); let toward = phase(dot(ray, F.sunDir.xyz), F.fog.z); var before = 0.0;
+  let steps = i32(F.fog.y); let noise = select(0.5, hash(i.pos.xy + F.jitter.w * 5.588), P.a.x > 0.5); var clear = 1.0; var light = vec3f(0); let toward = select(1 / (4 * PI), phase(dot(ray, F.sunDir.xyz), F.fog.z), FORWARD); var before = 0.0; var thickest = 0.0; var sunny = 0.0; var band = vec3f(0); var ran = 0.0;
   for (var k = 0; k < steps; k++) {
-    let t1 = far * pow((f32(k) + 1) / f32(steps), 1.4); let dt = t1 - before; let t = before + dt * noise; before = t1; let p = F.camPos.xyz + ray * t; if (F.fog.w >= 0 && abs(t - F.fog.w) > 0.6) { continue; }
-    let thick = F.fog.x * (0.35 + 0.65 * exp(-max(p.y, 0) * 0.28)) * select(1.0, 5.0, F.fog.w >= 0); let lost = exp(-thick * dt); let glow = F.sunColor.rgb * F.sunDir.w * sunAt(p) * toward * 5 + F.sunColor.w * vec3f(0.5, 0.58, 0.7) * 0.22 + vec3f(1, 0.95, 0.85) * torchAt(p) * phase(dot(ray, -normalize(F.flashPos.xyz - p + 1e-4)) * -1, 0.3) * 6;
-    light += clear * (1 - lost) * glow; clear *= lost;
+    let t1 = far * pow((f32(k) + 1) / f32(steps), F.air[0].x); let dt = t1 - before; let t = before + dt * noise; before = t1; let p = F.camPos.xyz + ray * t; if (F.fog.w >= 0 && abs(t - F.fog.w) > 0.6) { continue; }
+    let thick = density(p); let lost = exp(-thick * dt); var sunlit = 0.0; var air = vec3f(0);
+    if (SUN) { sunlit = 1.0; if (SUN_SHADOW) { sunlit = sunAt(p); } air += F.sunColor.rgb * F.sunDir.w * sunlit * toward * 5; }
+    if (SKYLIGHT) { air += F.sunColor.w * vec3f(0.5, 0.58, 0.7) * 0.22; }
+    if (TORCH) { air += vec3f(1, 0.95, 0.85) * torchAt(p) * phase(dot(ray, -normalize(F.flashPos.xyz - p + 1e-4)) * -1, 0.3) * 6; }
+    if (LAMPS) { air += lampAir(p, ray); }
+    let glow = air;
+    light += clear * (1 - lost) * glow; if (HIDE) { clear *= lost; }
+    if (LOOK > 0u) { thickest += thick * dt; sunny += sunlit; ran += 1; band = 0.3 + 0.6 * vec3f(f32(k % 2), f32(k % 3) / 2, 1 - f32(k % 2)); }
   }
+  if (LOOK == 1u) { return vec4f(vec3f(1 - exp(-thickest)) * vec3f(1.0, 0.72, 0.4), 1); }
+  if (LOOK == 2u) { return vec4f(vec3f(sunny / max(ran, 1)) * vec3f(1.0, 0.9, 0.6), 1); }
+  if (LOOK == 3u) { return vec4f(vec3f(clear), 1); }
+  if (LOOK == 4u) { return vec4f(band, 1); }
   return vec4f(light, 1 - clear);
 }
 `;
@@ -990,9 +1023,37 @@ export const PROGRAMS = {
 export const TRACED = ['raytrace', 'gi', 'bake', 'probe'];
 export const POST = [...TRACED, 'settle', 'smoothlight', 'fog', 'gpucull', 'pyramid', 'fill', 'ssao', 'ssaoblur', 'ssr', 'particles', 'upsample', 'taa', 'bloom', 'tonemap', 'fxaa', 'remix', 'show', 'showDepth', 'showShadow', 'present', 'lines', 'occlusion', 'reduce'];
 const stripBindings = s => s.split('\n').filter(l => !l.startsWith('@group')).join('\n');
+// Free play: places in the shaders where the learner can plug in a few lines of code. `at` finds the line, `put` wraps it in a call.
+// `pre` and `post` surround the learner's lines, so they can use simple names such as color and place.
+const K = i => `let A = F.knob[${i}].x; let B = F.knob[${i}].y; let C = F.knob[${i}].z; let D = F.knob[${i}].w; let time = F.camPos.w; `;
+export const HOOKPOINTS = {
+  bend: { mod: 'vertex', at: /warp\((\(I\.\w+ \* \w\)\.xyz), (F\.fun\.\w)\)/g, put: 'hookBend(warp($1, $2), $2, I.info.y)', args: 'place0: vec3f, now: f32, flags: u32', out: 'vec3f', in: 'place0', pre: 'if ((flags & 1u) != 0u) { return place0; } var place = place0; let eye = F.cullPos.xyz; ', time: 'now', post: 'return place;' },
+  paint: { mod: 'material', at: /s\.world = i\.world; s\.pixel = i\.clip\.xy; s\.depth = i\.clip\.z;\n  return s;/, put: 's.world = i.world; s.pixel = i.clip.xy; s.depth = i.clip.z;\n  return hookPaint(s, i.uv);', args: 's0: Surface, uv: vec2f', out: 'Surface', in: 's0', pre: 'var s = s0; var color = s.albedo; var rough = s.rough; var metal = s.metal; var glow = s.glow; var normal = s.normal; let place = s.world; ', post: 's.albedo = color; s.rough = clamp(rough, 0.02, 1); s.metal = metal; s.glow = glow; s.normal = normalize(normal); return s;' },
+  facing: { mod: 'brdf', at: /let nl = (max\([^;]+\));/, put: 'let nl = hookFacing($1, s);', args: 'facing0: f32, s: Surface', out: 'f32', in: 'facing0', pre: 'var facing = facing0; let place = s.world; ', post: 'return facing;' },
+  shadow: { mod: 'shade', at: /vis = (sunVisible\(s\.world, s\.geoNormal, s\.pixel\));/, put: 'vis = hookShadow($1, s);', args: 'lit0: f32, s: Surface', out: 'f32', in: 'lit0', pre: 'var lit = lit0; let place = s.world; ', post: 'return lit;' },
+  mix: { mod: 'shade', at: /return (ambient \* F\.terms\.x[^;]+);/, put: 'return hookMix($1, ambient * F.terms.x, sun, mirror, points + torch, s);', args: 'color0: vec3f, sky_light: vec3f, sun: vec3f, mirror: vec3f, lamps: vec3f, s: Surface', out: 'vec3f', in: 'color0', pre: 'var color = color0; let place = s.world; let normal = s.normal; let paint = s.albedo; let far = length(place - F.camPos.xyz); ', post: 'return color;' },
+  sky: { mod: 'sky', at: /return c \* F\.sunColor\.w;/, put: 'return hookSky(c * F.sunColor.w, d);', args: 'color0: vec3f, dir: vec3f', out: 'vec3f', in: 'color0', pre: 'var color = color0; let sun = F.sunDir.xyz; ', post: 'return color;' },
+  creases: { mod: 'ssao', at: /return vec4f\((pow\(clamp[^;]+\))\);/, put: 'return vec4f(hookCreases($1, p));', args: 'open0: f32, place: vec3f', out: 'f32', in: 'open0', pre: 'var open = open0; ', post: 'return open;' },
+  air: { mod: 'fog', at: /let thick = ([^;]+);/, put: 'let thick = hookAir($1, p);', args: 'thick0: f32, place: vec3f', out: 'f32', in: 'thick0', pre: 'var thick = thick0; ', post: 'return max(thick, 0);' },
+  glow: { mod: 'fog', at: /let glow = ([^;]+);/, put: 'let glow = hookGlow($1, p, t, sunlit);', args: 'color0: vec3f, place: vec3f, far: f32, sunlit: f32', out: 'vec3f', in: 'color0', pre: 'var color = color0; ', post: 'return color;' },
+  smoke: { mod: 'particles', at: /if \(a < 0\.003\) \{ discard; \}/, put: 'if (kind == 0u) { let h = hookSmoke(c, a, q.uv); c = h.rgb; a = h.a; }\n  if (a < 0.003) { discard; }', args: 'color0: vec3f, alpha0: f32, uv: vec2f', out: 'vec4f', in: 'vec4f(color0, alpha0)', pre: 'var color = color0; var alpha = alpha0; ', post: 'return vec4f(color, clamp(alpha, 0, 1));' },
+  bright: { mod: 'bloom', at: /return vec4f\(c, 1\);\n\}\n@fragment fn fsUp/, put: 'if (P.a.y > 0.5) { c = hookBright(c, i.uv); } return vec4f(c, 1);\n}\n@fragment fn fsUp', args: 'color0: vec3f, uv: vec2f', out: 'vec3f', in: 'color0', pre: 'var color = color0; ', post: 'return max(color, vec3f(0));' },
+  curve: { mod: 'tonemap', at: /c = clamp\(c, vec3f\(0\), vec3f\(1\)\); if \(P\.b\.x/, put: 'c = hookCurve(c, i.uv); c = clamp(c, vec3f(0), vec3f(1)); if (P.b.x', args: 'color0: vec3f, uv: vec2f', out: 'vec3f', in: 'color0', pre: 'var color = color0; ', post: 'return color;' },
+  last: { mod: 'remix', at: /return vec4f\(c, 1\);\n\}\n$/, put: 'return vec4f(hookLast(c, i.uv), 1);\n}\nfn look(uv: vec2f) -> vec3f { return textureSampleLevel(src, samp, uv, 0).rgb; }\n', args: 'color0: vec3f, uv: vec2f', out: 'vec3f', in: 'color0', pre: 'var color = color0; let pixel = 1 / F.outSize.xy; let wide = F.outSize.x / F.outSize.y; ', post: 'return color;' },
+};
+Object.keys(HOOKPOINTS).forEach((k, i) => { HOOKPOINTS[k].n = i; HOOKPOINTS[k].fn = 'hook' + k[0].toUpperCase() + k.slice(1); });
+export const HOOKS = {}; // name -> the lines that are plugged in right now
+const KIT = `override HOOKED: bool = true;
+fn hk1(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
+fn blobs(p: vec3f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3 - 2 * f); let e = vec2f(0, 1); return mix(mix(mix(hk1(i), hk1(i + e.yxx), u.x), mix(hk1(i + e.xyx), hk1(i + e.yyx), u.x), u.y), mix(mix(hk1(i + e.xxy), hk1(i + e.yxy), u.x), mix(hk1(i + e.xyy), hk1(i + 1), u.x), u.y), u.z); }
+fn rainbow(t: f32) -> vec3f { return 0.5 + 0.5 * cos(6.28318 * (t + vec3f(0, 0.33, 0.67))); }
+fn gray(c: vec3f) -> f32 { return dot(c, vec3f(0.299, 0.587, 0.114)); }
+`;
+const hookFn = k => { const h = HOOKPOINTS[k]; return `fn ${h.fn}(${h.args}) -> ${h.out} { if (!HOOKED) { return ${h.in}; } ${K(h.n).replace('F.camPos.w', h.time || 'F.camPos.w')}${h.pre}\n${HOOKS[k]}\n${h.post} }\n`; };
+export const hookFits = k => { const h = HOOKPOINTS[k]; h.at.lastIndex = 0; return h.at.test(SRC[h.mod]); }; // false if someone edited that line away
 export function compose(name, nonce = 0) { // returns {code, map: [{module, start}]} so error lines can be traced back to a module
-  const parts = [];
-  const add = (m, text) => parts.push([m, text]);
+  const parts = [], active = Object.keys(HOOKS); let kit = false;
+  const add = (m, text) => { const mine = active.filter(k => HOOKPOINTS[k].mod === m); for (const k of mine) text = text.replace(HOOKPOINTS[k].at, HOOKPOINTS[k].put); parts.push([m, text]); if (mine.length && !kit) { kit = true; parts.push(['kit', KIT]); } for (const k of mine) parts.push(['hook:' + k, hookFn(k)]); };
   if (PROGRAMS[name]) for (const m of PROGRAMS[name]) add(m, SRC[m]);
   else if (name === 'cluster') { add('common', stripBindings(SRC.common).replace(/fn (viewDepth|worldAt)/g, 'fn _$1')); add('cluster', SRC.cluster); }
   else if (name === 'compress') add('compress', SRC.compress);

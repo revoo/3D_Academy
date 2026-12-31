@@ -29,11 +29,11 @@ export const PIPES = [
 ];
 export const MODES = { cut: 'Pull it out', white: 'All white', noise: 'Scramble it', freeze: 'Freeze it', late: 'One frame late', plug: 'Plug in another' };
 export const modesOf = id => id === 'world' || id === 'list' ? ['cut', 'noise', 'freeze', 'plug'] : id === 'maps' ? ['cut', 'white', 'noise', 'plug'] : ['cut', 'white', 'noise', 'freeze', 'late', 'plug'];
-export const TW = 192, TH = 108, COLS = 4, ROWS = 4, ORDER = Object.keys(STAGES).filter(k => !STAGES[k].cpu);
+export const TW = 192, TH = 108, COLS = 4, ROWS = 4, ORDER = Object.keys(STAGES).filter(k => !STAGES[k].cpu), SHOWN = [...ORDER, 'spot', 'ray', 'gi', 'ssr'];
 const RT = 0x10, TB = 0x04, CS = 0x01;
 export class Taps {
   constructor(r) { this.r = r; this.fault = {}; this.watch = false; this.last = {}; this.store = new Map(); this.tiles = {}; this.on = {}; this.seed = 1; this.frozen = null; }
-  get busy() { return this.watch || Object.keys(this.fault).length > 0; }
+  get busy() { return this.watch || this.peek || Object.keys(this.fault).length > 0; }
   set(id, f) { for (const v of Object.values(this.r.views)) v.histOK = false; /* both copies forget their past together, so old damage is never blamed on the next fault */ if (f) this.fault[id] = f; else delete this.fault[id]; for (const k of [...this.store.keys()]) if (k.startsWith(id + ':')) { const t = this.store.get(k); setTimeout(() => t.tex.destroy(), 600); this.store.delete(k); } this.listHeld = id === 'list' ? null : this.listHeld; if (id === 'world') this.worldHeld = null; }
   clear() { for (const k of Object.keys(this.fault)) this.set(k, null); }
   hit(v, id) { return v.tag === 'B' ? this.fault[id] : null; }
@@ -55,7 +55,7 @@ export class Taps {
       else if (m === 'late') { const n = this.r.frame & 1, k = [0, 1].map(q => this.copyTex(`${id}:${i}:${q}`, w, h, isDepth ? 'r32float' : fmt)), now = k[n], old = k[n ^ 1]; this.keep(enc, v, view, isDepth, now); now.fresh = false; if (!old.fresh) this.paint(enc, v, to, isDepth, old.view, [2, 0, 0, 1]); }
       else if (m === 'plug') { const s = this.copyOf(f.from); if (s) this.paint(enc, v, to, isDepth, s.view, [2, 0, 0, s.depth && !isDepth ? 12 : 1], [1, isDepth && !s.depth ? 1 : 0, 0, 0]); }
     });
-    this.source(enc, v, id, e, isDepth, layers[0]); if (this.watch) this.tile(enc, v, id, e, isDepth);
+    this.source(enc, v, id, e, isDepth, layers[0]); if (this.watch || this.peek === 2 && v.tag === this.peekAt) this.tile(enc, v, id, e, isDepth);
   }
   // a stage that something else is plugged into keeps a copy, so a later stage can feed an earlier one with last frame's picture
   source(enc, v, id, e, isDepth, view) { if (v.tag !== 'B' || !Object.values(this.fault).some(f => f.mode === 'plug' && f.from === id)) return; const k = this.copyTex(`src:${id}`, e.w, e.h, isDepth ? 'r32float' : e.tex.format); this.keep(enc, v, view, isDepth, k); k.depth = isDepth; k.fresh = false; }
@@ -71,14 +71,18 @@ export class Taps {
   mapsFor(v, maps) { const f = this.hit(v, 'maps'); if (!f) return maps; const flat = (c, key) => this[key] ||= (() => { const n = 64, t = this.r.g.tex(n, n, 'rgba8unorm', TB | 2, { layers: 9 }), px = new Uint8Array(n * n * 4); for (let l = 0; l < 9; l++) { for (let i = 0; i < px.length; i++) px[i] = i % 4 === 3 ? 255 : c < 0 ? Math.random() * 255 : c; this.r.d.queue.writeTexture({ texture: t, origin: [0, 0, l] }, px, { bytesPerRow: n * 4 }, [n, n]); } return t.createView({ dimension: '2d-array' }); })(); return f.mode === 'cut' ? Array(3).fill(flat(0, 'mBlack')) : f.mode === 'white' ? Array(3).fill(flat(255, 'mWhite')) : f.mode === 'noise' ? Array(3).fill(flat(-1, 'mNoise')) : [maps[1], maps[0], maps[2]]; }
   // ---------- small pictures of every stage ----------
   tile(enc, v, id, e, isDepth) {
-    const r = this.r, i = ORDER.indexOf(id), at = this.atlas(v.tag), kind = { shadow: 'showShadow', depth: 'showDepth', maps: 'showMaps' }[id] || 'show', spec = { showShadow: 'darr', showDepth: 'depth', showMaps: 'arr', show: 'tex' }[kind], mode = { depth: 2, normal: 4, motion: 5, ao: 6, tone: 0 }[id] ?? 1, p = r.pipe(kind, { groups: ['u dyn samp', spec], t: ['rgba8unorm'] });
-    const q = enc.beginRenderPass({ colorAttachments: [{ view: at.view, loadOp: 'load', storeOp: 'store' }] }); q.setViewport((i % COLS) * TW, Math.floor(i / COLS) * TH, TW, TH, 0, 1); q.setScissorRect((i % COLS) * TW, Math.floor(i / COLS) * TH, TW, TH); q.setPipeline(p); q.setBindGroup(0, r.bind('u dyn samp', v.frame, r.pslotRes, r.clampS), [r.slot(null, [mode, v.S.cascades, 0, 0])]); q.setBindGroup(1, r.bind(spec, e.view)); q.draw(3); q.end();
+    const r = this.r, i = SHOWN.indexOf(id), at = this.atlas(v.tag), kind = { shadow: 'showShadow', spot: 'showShadow', depth: 'showDepth', maps: 'showMaps' }[id] || 'show', spec = { showShadow: 'darr', showDepth: 'depth', showMaps: 'arr', show: 'tex' }[kind], mode = { depth: 2, normal: 4, motion: 5, ao: 6, tone: 0 }[id] ?? 1, p = r.pipe(kind, { groups: ['u dyn samp', spec], t: ['rgba8unorm'] });
+    const q = enc.beginRenderPass({ colorAttachments: [{ view: at.view, loadOp: 'load', storeOp: 'store' }] }); q.setViewport((i % COLS) * TW, Math.floor(i / COLS) * TH, TW, TH, 0, 1); q.setScissorRect((i % COLS) * TW, Math.floor(i / COLS) * TH, TW, TH); q.setPipeline(p); q.setBindGroup(0, r.bind('u dyn samp', v.frame, r.pslotRes, r.clampS), [r.slot(null, [mode, id === 'spot' ? 4 : v.S.cascades, 0, 0])]); q.setBindGroup(1, r.bind(spec, e.view)); q.draw(3); q.end();
   }
   atlas(tag) { return this.tiles[tag] ||= (() => { const tex = this.r.g.tex(COLS * TW, ROWS * TH, 'rgba8unorm', RT | TB | CS); return { tex, view: tex.createView() }; })(); }
+  readOne(enc, cb) { // free play: the small pictures of one side only
+    const t = this.tiles[this.peekAt]; if (this.reading || !t) return; this.reading = true; const row = COLS * TW * 4, size = row * ROWS * TH, b = this.r.d.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST }); enc.copyTextureToBuffer({ texture: t.tex }, { buffer: b, bytesPerRow: row }, [COLS * TW, ROWS * TH]);
+    this.r.after.push(() => b.mapAsync(1).then(() => { const x = new Uint8ClampedArray(b.getMappedRange().slice(0)); b.destroy(); this.reading = false; cb(x); }).catch(() => { this.reading = false; }));
+  }
   read(enc, cb) { // both sets of small pictures, to the CPU, for the cards and for the damage score
     if (this.reading || !this.tiles.A || !this.tiles.B) return; this.reading = true; const d = this.r.d, row = COLS * TW * 4, size = row * ROWS * TH, bs = ['A', 'B'].map(t => { const b = d.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST }); enc.copyTextureToBuffer({ texture: this.tiles[t].tex }, { buffer: b, bytesPerRow: row }, [COLS * TW, ROWS * TH]); return b; });
     this.r.after.push(() => Promise.all(bs.map(b => b.mapAsync(1))).then(() => { const [A, B] = bs.map(b => { const x = new Uint8ClampedArray(b.getMappedRange().slice(0)); b.destroy(); return x; }); this.reading = false; cb(A, B); }).catch(() => { this.reading = false; }));
   }
 }
-export const cut = (px, id) => { const i = ORDER.indexOf(id), x = (i % COLS) * TW * 4, y = Math.floor(i / COLS) * TH, o = new Uint8ClampedArray(TW * TH * 4), row = COLS * TW * 4; for (let k = 0; k < TH; k++) o.set(px.subarray((y + k) * row + x, (y + k) * row + x + TW * 4), k * TW * 4); for (let k = 3; k < o.length; k += 4) o[k] = 255; return o; };
+export const cut = (px, id) => { const i = SHOWN.indexOf(id), x = (i % COLS) * TW * 4, y = Math.floor(i / COLS) * TH, o = new Uint8ClampedArray(TW * TH * 4), row = COLS * TW * 4; for (let k = 0; k < TH; k++) o.set(px.subarray((y + k) * row + x, (y + k) * row + x + TW * 4), k * TW * 4); for (let k = 3; k < o.length; k += 4) o[k] = 255; return o; };
 export const changed = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++; return n / (a.length / 4); };

@@ -6,6 +6,10 @@ const ROOMCAM = { pos: [2.2, 0, 14.6], yaw: 14, pitch: -4 }, ROOMON = { ssao: tr
 PARTS[4] = 'The workshop';
 const after = (id, L) => LESSONS.splice(LESSONS.findIndex(l => l.id === id) + 1, 0, L), Rf = (key, label, min, max, step, fmt) => ({ ...R(key, label, min, max, step), fmt });
 const before = (id, L) => LESSONS.splice(LESSONS.findIndex(l => l.id === id), 0, L);
+before('playground', { id: 'free-play', part: 4, title: 'Free play', base: {}, cam: { pos: [0, 0, 16], yaw: 0, pitch: -4 }, world: {},
+  problem: 'This is the whole engine on a workbench. Spawn toys, pull out passes, and plug your own lines into the shaders.',
+  idea: 'A frame is made like a sandwich. Each pass adds one layer, and it builds on the layers below it. Here you can take out any layer and look at what is left.\nThere is no goal and no right answer. Change something, and read what it did to the time and to the picture.',
+  labs: [{ name: 'The workbench', text: '', on: {}, widget: 'freeplay' }] });
 before('playground', { id: 'machine', part: 4, title: 'The engine room', base: ROOMON, cam: ROOMCAM, world: ROOMW,
   problem: 'Every frame goes through fourteen stages. Pull one out and see who notices.',
   idea: 'Open up an old clock and take out one gear. Sometimes the whole clock stops. Sometimes only the date stops changing, and it takes you a week to notice. That is a good way to learn what a gear is for.\nA frame is a machine like that. Each stage makes a picture or a list, and passes it on to later stages. Take a stage out, and you will see who was waiting for it.',

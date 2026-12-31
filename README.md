@@ -2,7 +2,7 @@
 
 Learn how 3D graphics work by playing with them. You walk around in a small game arena. When you wonder how something works, you can take it apart, change it, and see what breaks.
 
-There are 81 lessons. Most of them start with an experiment. The explanation comes after it, with an everyday picture to hold on to. The math comes last, and you can skip it.
+There are 82 lessons. Most of them start with an experiment. The explanation comes after it, with an everyday picture to hold on to. The math comes last, and you can skip it.
 
 If you have never seen a shader, start with Part 6, "Shaders from zero". You do not need the other parts for it. Part 7, "Follow the light", follows one ray from the sun into your head. You can start with it as well.
 
@@ -115,6 +115,22 @@ Twelve stations between the sun and your brain. Most of them work on one shared 
 | `js/light/ride.js` | The whole train: eleven small programs in a row that can be uncoupled, swapped, and broken |
 
 Checks: `node test/names.mjs`, `test/win.cjs sky,pond,glass`, `test/exercises.cjs [from] [to]`.
+
+### Free play
+
+The whole engine on a workbench. It has its own look and takes over the window. Everything lives in `js/free/`, and the style is in `css/free.css`.
+
+| File | What it holds |
+| --- | --- |
+| `js/free/desk.js` | The desk: top bar, toy shelf, rack, tabs, undo, saving, and before and now |
+| `js/free/passes.js` | One entry for each pass: its switch, its settings, and what to look for when it is pulled out. The rack and "Weigh everything" read this table |
+| `js/free/toys.js`, `js/free/body.js` | Toys and tools, and the small physics engine that moves them |
+| `js/free/hookbook.js`, `js/free/plug.js`, `js/free/code.js` | Examples for the 13 hooks, the part that plugs code into the running engine, and the Shaders tab. The places where hooks attach are in `HOOKPOINTS` in `js/shaders.js` |
+| `js/free/air.js` | The fog pass, stage by stage |
+| `js/free/numbers.js` | The timeline, a receipt for every change, and the scale |
+| `js/free/extras.js` | Ready-made scenes and dares |
+
+If you change a shader line that a hook replaces, also change its pattern in `HOOKPOINTS`. Check: `node test/free.cjs toys|passes|hooks|air|numbers|scenes|dares|look`.
 
 ### Shaders from zero (Part 6)
 
