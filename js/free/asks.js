@@ -4,7 +4,6 @@ import { v3, clamp } from '../math.js';
 import { MATS, MAT } from '../scene.js';
 import { traceSteps } from '../bvh.js';
 import { el, esc, num } from '../ui.js';
-import { rayBody } from './body.js';
 
 const { min, max, PI, abs, sqrt, cos, sin, floor, log, hypot } = Math, GOLD = [1, .8, .2], RED = [1, .3, .24], GREY = [.62, .66, .68], MINT = [.35, .95, .68], SKY = [.5, .76, 1], PLUM = [.82, .55, 1], WHITE = [1, 1, 1];
 const LOOKN = { mirror: 'mirror', gunmetal: 'metal', rubber: 'rubber', glow: 'glowing paint' };
@@ -12,7 +11,7 @@ export class Asks {
   constructor(desk) { Object.assign(this, { desk, a: desk.app, hit: null, rows: [], clock: 0, only: null, follow: false }); this.box = el('<div id="fp-ask" class="cover" hidden></div>'); this.wire(); }
   get T() { return this.desk.toys; } get on() { return this.a.tool === 'ask'; }
   // how far does a line get before it hits something?
-  ray(o, d, far = 200) { const s = this.a.scene, st = traceSteps(s.staticBVH(), o, d); let t = st.hitT; for (const q of this.T.list) { if (q.K.ghost || q.K.pane) continue; const h = rayBody(q.b, o, d); if (h && h.t > .02 && h.t < t) t = h.t; } const b = s.rayBots(o, d, min(t, far)); if (b && b.t > .36) t = b.t; return t < far ? t : Infinity; }
+  ray(o, d, far = 200) { const s = this.a.scene, st = traceSteps(s.staticBVH(), o, d); let t = st.hitT; for (const q of this.T.list) { if (q.K.ghost || q.K.pane || q.K.soft === 'sand') continue; const h = this.T.rayToy(q, o, d); if (h && h.t > .02 && h.t < t) t = h.t; } const b = s.rayBots(o, d, min(t, far)); if (b && b.t > .36) t = b.t; return t < far ? t : Infinity; }
   ask(x, y) { // remember the pixel, then work out everything from there
     const a = this.a, S = a.B, back = this.side; if (back) this.home(); const cam = a.camera(), P = a.pick(x, y, true), h = P.filter(q => q.what === 'win')[0], d = a.rayAt(x, y, cam, S); this.cam = { eye: [...cam.eye], fwd: [...cam.fwd] }; this.px = [x, y]; this.hit = { d, cover: P.length, h, far: h ? h.dist : Infinity, p: h ? v3.mad(cam.eye, d, h.dist) : null, n: null }; if (h) { let n = v3.norm(v3.cross(v3.sub(h.pts[1], h.pts[0]), v3.sub(h.pts[2], h.pts[0]))); if (v3.dot(n, d) > 0) n = v3.mul(n, -1); this.hit.n = n; } this.sun = a.r.views.B.sun ? [...a.r.views.B.sun].slice(0, 3) : null; this.clock = 0; this.away = false; this.build(); this.desk.did('ask'); this.show();
   }

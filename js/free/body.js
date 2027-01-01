@@ -71,8 +71,12 @@ export function meetWall(a, s, grip = .6) { // s: a wall or crate of the level, 
   const pts = [], face = dot(c, n) + h[0] * abs(n[0]) + h[1] * abs(n[1]) + h[2] * abs(n[2]); for (const l of CORNERS(a)) { const p = add(a.p, a.out(l)); if (abs(p[0] - c[0]) < h[0] + .003 && abs(p[1] - c[1]) < h[1] + .003 && abs(p[2] - c[2]) < h[2] + .003) pts.push([p, min(face - dot(p, n), best + .02)]); }
   if (!pts.length) pts.push([add(c, d.map((x, k) => max(-h[k], min(h[k], x)))), best]); press(a, null, n, pts, g);
 }
-function ground(a) { if (a.r) { if (a.p[1] < a.r) contact(a, null, [a.p[0], a.p[1] - a.r, a.p[2]], [0, 1, 0], a.r - a.p[1], null, a.grip); return; } if (a.p[1] > a.reach) return; const pts = []; for (const l of CORNERS(a)) { const p = add(a.p, a.out(l)); if (p[1] < 0) pts.push([p, -p[1]]); } if (pts.length) press(a, null, [0, 1, 0], pts, a.grip); }
-export function simulate(bodies, walls, dt, { gravity = 9.8, people = [], steps = 4, joints = [] } = {}) {
+let FIELDS = [];
+function sink(a) { // onto a table of heights
+  for (const f of FIELDS) { if (a.r) { const h = f.at(a.p[0], a.p[2]); if (h === null) continue; const n = f.normal(a.p[0], a.p[2]), deep = a.r - (a.p[1] - h) * n[1]; if (deep > 0) contact(a, null, mad(a.p, n, -a.r), n, min(deep, .05), null, .8); continue; } const mid = f.at(a.p[0], a.p[2]); if (mid === null || a.p[1] - a.reach > mid + .3) continue; const pts = []; for (const l of CORNERS(a)) { const p = add(a.p, a.out(l)), h = f.at(p[0], p[2]); if (h !== null && p[1] < h) pts.push([p, min(.05, h - p[1])]); } if (pts.length) press(a, null, [0, 1, 0], pts, .9); }
+}
+function ground(a) { if (FIELDS.length) sink(a); if (a.r) { if (a.p[1] < a.r) contact(a, null, [a.p[0], a.p[1] - a.r, a.p[2]], [0, 1, 0], a.r - a.p[1], null, a.grip); return; } if (a.p[1] > a.reach) return; const pts = []; for (const l of CORNERS(a)) { const p = add(a.p, a.out(l)); if (p[1] < 0) pts.push([p, -p[1]]); } if (pts.length) press(a, null, [0, 1, 0], pts, a.grip); }
+export function simulate(bodies, walls, dt, { gravity = 9.8, people = [], steps = 4, joints = [], fields = [] } = {}) { FIELDS = fields;
   if (!(dt > 0)) return; dt = min(dt, 1 / 20); for (const { a, b, speed } of joints) { if (speed) { a.quiet = 0; if (b) b.quiet = 0; } if (b && a.asleep !== b.asleep) { const q = a.asleep ? b : a; if (!q.frozen && len(q.v) + len(q.w) * q.reach > .12) (a.asleep ? a : b).wake(); } }
   for (const b of bodies) b.mates = null; for (const j of joints) if (j.b && j.type !== 'rope') { (j.a.mates ||= new Set()).add(j.b); (j.b.mates ||= new Set()).add(j.a); }
   const h = STEP = dt / steps, live = bodies.filter(b => !b.still), pairs = [], near = new Map(); if (!live.length && !people.length) return;

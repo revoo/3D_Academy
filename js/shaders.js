@@ -1050,6 +1050,56 @@ struct GlassOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 }
 `;
 
+SRC.water = /* wgsl */`// Free play: water made of balls. First draw only their distances, then blur those into a skin, then light the skin.
+@group(1) @binding(0) var<storage, read> balls: array<vec4f>;   // place, and how fast it is
+@group(1) @binding(1) var sceneDepth: texture_depth_2d;
+@group(1) @binding(0) var distTex: texture_2d<f32>;             // meters to the water, 0 = no water
+@group(1) @binding(1) var thickTex: texture_2d<f32>;
+@group(1) @binding(2) var colorTex: texture_2d<f32>;
+@group(1) @binding(3) var depthTex: texture_depth_2d;
+struct Dot { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) far: f32 };
+@vertex fn vsDots(@builtin(vertex_index) k: u32, @builtin(instance_index) n: u32) -> Dot {   // P.a: size of a ball, full size / size of this picture
+  let q = array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1), vec2f(-1, 1), vec2f(1, -1), vec2f(1, 1))[k];
+  let p = F.view * vec4f(balls[n].xyz, 1); return Dot(F.proj * vec4f(p.xy + q * P.a.x, p.z, 1), q, -p.z);
+}
+struct Near { @location(0) dist: vec4f, @builtin(frag_depth) z: f32 };
+fn wallAt(pos: vec2f) -> f32 { let d = textureLoad(sceneDepth, vec2i(pos * P.a.y), 0); return select(viewDepth(d), 1e9, d == F.z.z); }
+@fragment fn fsDots(i: Dot) -> Near {        // a flat square that pretends to be a ball
+  let r2 = dot(i.uv, i.uv); if (r2 > 1) { discard; }
+  let d = i.far - sqrt(1 - r2) * P.a.x; if (d < 0.06 || d > wallAt(i.pos.xy)) { discard; }
+  return Near(vec4f(d, 0, 0, 1), F.proj[3][2] / d - F.proj[2][2]);
+}
+@fragment fn fsThick(i: Dot) -> @location(0) vec4f {   // every ball adds the length of the way through it
+  let r2 = dot(i.uv, i.uv); if (r2 > 1 || i.far > wallAt(i.pos.xy)) { discard; } return vec4f(sqrt(1 - r2) * P.a.x * 0.7, 0, 0, 0);
+}
+@fragment fn fsBlur(i: FS) -> @location(0) vec4f {     // P.a: direction, pixels for one meter at a distance of one meter
+  let at = vec2i(i.pos.xy); let d = textureLoad(distTex, at, 0).r; if (d <= 0) { return vec4f(0); }
+  let size = vec2i(textureDimensions(distTex)); let reach = clamp(P.a.z * 0.085 / d, 2, 36); let hop = max(1, reach / 9); var sum = d; var all = 1.0;
+  for (var s = -1; s <= 1; s += 2) { for (var k = 1; k <= 9; k++) {
+    let o = f32(k) * hop; if (o > reach) { break; } let p = at + vec2i(round(P.a.xy * o)) * s; if (any(p < vec2i(0)) || any(p >= size)) { break; }
+    let e = textureLoad(distTex, p, 0).r; if (e <= 0) { continue; } let far = (e - d) / 0.07; let w = exp(-2.5 * (o / reach) * (o / reach) - far * far); sum += e * w; all += w;
+  } }
+  return vec4f(sum / all, 0, 0, 1);
+}
+fn skinAt(p: vec2i) -> vec3f { let d = textureLoad(distTex, p, 0).r; if (d <= 0) { return vec3f(1e9); } return worldAt((vec2f(p) + 0.5) * F.screen.zw, F.proj[3][2] / d - F.proj[2][2]); }
+@fragment fn fsShow(i: FS) -> @location(0) vec4f {     // P.a: see-through, bending, mirror, color
+  let under = textureSampleLevel(colorTex, samp, i.uv, 0); let at = vec2i(i.uv * F.screen.xy); let d = textureLoad(distTex, at, 0).r; if (d <= 0) { return under; }
+  // which way does the skin face? Compare the place of this pixel with its neighbors
+  let p = skinAt(at); let r = skinAt(at + vec2i(1, 0)) - p; let l = p - skinAt(at - vec2i(1, 0)); let u = skinAt(at - vec2i(0, 1)) - p; let b = p - skinAt(at + vec2i(0, 1));
+  let dx = select(l, r, dot(r, r) < dot(l, l)); let dy = select(b, u, dot(u, u) < dot(b, b)); let V = normalize(F.camPos.xyz - p);
+  var N = normalize(cross(dx, dy)); if (dot(dx, dx) > 1 || dot(dy, dy) > 1) { N = V; } if (dot(N, V) < 0) { N = -N; }
+  let deep = textureSampleLevel(thickTex, samp, i.uv, 0).r; let sun = F.sunDir.xyz; let tint = vec3f(0.08, 0.34, 0.5); var c: vec3f;
+  if (P.a.x > 0.5) {
+    let side = (F.view * vec4f(N, 0)).xy * vec2f(1, -1); var q = i.uv + side * P.a.y * min(deep, 0.5) * 0.35 / d; q = clamp(q, vec2f(0.001), vec2f(0.999));
+    let z = textureLoad(depthTex, vec2i(q * F.screen.xy), 0); if (z != F.z.z && viewDepth(z) < d) { q = i.uv; }   // do not bend things into view that stand in front
+    c = textureSampleLevel(colorTex, samp, q, 0).rgb * exp(-deep * P.a.w * vec3f(4.2, 1.2, 0.7));                  // red light gets lost first
+    c += tint * 0.25 * (1 - exp(-deep * P.a.w)) * (F.sunDir.w * 0.3 * max(sun.y, 0) + F.sunColor.w);
+  } else { c = tint * (F.sunColor.rgb * F.sunDir.w * max(dot(N, sun), 0) + F.sunColor.w * (0.35 + 0.3 * N.y)); }
+  if (P.a.z > 0.5) { let R = reflect(-V, N); let k = 0.02 + 0.98 * pow(1 - clamp(dot(N, V), 0, 1), 5); c = mix(c, min(sky(R, 0.02), vec3f(12)), k); }
+  return vec4f(c, under.a);
+}
+`;
+
 export const ORIGINAL = { ...SRC };
 
 // Which modules make up each program.
@@ -1061,7 +1111,7 @@ export const PROGRAMS = {
 };
 // Post passes see only the structs from "common" plus their own bindings.
 export const TRACED = ['raytrace', 'gi', 'bake', 'probe'];
-export const POST = [...TRACED, 'settle', 'smoothlight', 'fog', 'gpucull', 'pyramid', 'fill', 'ssao', 'ssaoblur', 'ssr', 'particles', 'upsample', 'taa', 'bloom', 'tonemap', 'fxaa', 'remix', 'show', 'showDepth', 'showShadow', 'present', 'lines', 'occlusion', 'reduce', 'glowadd', 'sheet', 'glass'];
+export const POST = [...TRACED, 'settle', 'smoothlight', 'fog', 'gpucull', 'pyramid', 'fill', 'ssao', 'ssaoblur', 'ssr', 'particles', 'upsample', 'taa', 'bloom', 'tonemap', 'fxaa', 'remix', 'water', 'show', 'showDepth', 'showShadow', 'present', 'lines', 'occlusion', 'reduce', 'glowadd', 'sheet', 'glass'];
 const stripBindings = s => s.split('\n').filter(l => !l.startsWith('@group')).join('\n');
 // Free play: places in the shaders where the learner can plug in a few lines of code. `at` finds the line, `put` wraps it in a call.
 // `pre` and `post` surround the learner's lines, so they can use simple names such as color and place.
@@ -1140,7 +1190,7 @@ export function compose(name, nonce = 0) { // returns {code, map: [{module, star
   else if (OWN[name] !== undefined) { add('common', stripBindings(SRC.common)); add('postcommon', SRC.postcommon); add('full', SRC.full); parts.push(['ownkit', OWNKIT]); needKit(); parts.push(['own:' + name, ownFn(OWN[name])]); }
   else {
     add('common', stripBindings(SRC.common)); add('postcommon', SRC.postcommon);
-    if (name === 'ssr' || TRACED.includes(name)) add('sky', SRC.sky); if (TRACED.includes(name)) add('tracer', SRC.tracer);
+    if (name === 'ssr' || name === 'water' || TRACED.includes(name)) add('sky', SRC.sky); if (TRACED.includes(name)) add('tracer', SRC.tracer);
     if (!['particles', 'lines', 'occlusion', 'reduce', 'gpucull', 'sheet', 'glass', ...TRACED].includes(name)) add('full', SRC.full);
     add(name, SRC[name]);
   }

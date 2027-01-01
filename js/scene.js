@@ -95,11 +95,12 @@ export class Scene {
     this.door = this.item('sliding door', M.box([.12, 3, 3.4]), 'gunmetal', m4.move(-19.6, 1.5, 19.3), { tint: [.55, .56, .6], group: 'door' }); this.doorBox = { lo: [0, 0, 0], hi: [0, 0, 0] }; this.solid.push(this.doorBox); this.doorAt = 1;
     this.bulb = this.item('lamp', M.sphere(1), 'glow', m4.id(), { tint: [1, .75, .45], shadow: false, on: false, group: 'lamp' }); this.tube = this.item('tube light', M.pillar(1, 1), 'tube glass', m4.id(), { tint: [1, .86, .7], shadow: false, on: false, group: 'lamp' });
     this.world = this.items.length;
-    for (const k of ['wheel', 'nozzle', 'pad', 'toycam', 'tv', 'rod', 'ring']) M[k](); // free play: parts for machines
+    for (const k of ['wheel', 'nozzle', 'pad', 'toycam', 'tv', 'rod', 'ring', 'gremlin', 'bar', 'tray', 'tub', 'spout']) M[k](); // free play: parts for machines
+    this.live = { cloth: [0, 1, 2].map(i => M.grid('cloth ' + i, 20, true, 2)), jelly: [0, 1, 2, 3, 4, 5, 6, 7].map(i => M.jelly('jelly ' + i, 9)), sand: [0, 1].map(i => M.grid('sand ' + i, 48, false, 3)) }; // free play: soft things
     this.toyAt = this.items.length; for (let i = 0; i < TOYS; i++) this.item('toy', M.box([1, 1, 1]), 'paint', m4.id(), { group: 'toy', on: false }); // free play: spare objects, switched on when you spawn something
   }
   slotBase(slot, half) { return BONE0 + (half * SLOTS + slot) * JN; }
-  groundAt(x, z, y = 1) { let g = 0; for (const s of this.solid) if (x > s.lo[0] - .25 && x < s.hi[0] + .25 && z > s.lo[2] - .25 && z < s.hi[2] + .25 && s.hi[1] <= y + .45 && s.hi[1] > g) g = s.hi[1]; return g; }
+  groundAt(x, z, y = 1) { let g = 0; for (const s of this.solid) if (x > s.lo[0] - .25 && x < s.hi[0] + .25 && z > s.lo[2] - .25 && z < s.hi[2] + .25 && s.hi[1] <= y + .45 && s.hi[1] > g) g = s.hi[1]; return this.toys ? Math.max(g, this.toys.fieldAt(x, z, y)) : g; }
   raySolid(o, d, far = 200) { // nearest wall or crate: returns {t, n}
     let best = { t: far, n: [0, 1, 0], hit: false };
     for (const s of this.solid) { let a = -1e9, b = 1e9, ax = 0; for (let k = 0; k < 3; k++) { const inv = 1 / (d[k] || 1e-9), x = (s.lo[k] - o[k]) * inv, y = (s.hi[k] - o[k]) * inv, n = Math.min(x, y); if (n > a) { a = n; ax = k; } b = Math.min(b, Math.max(x, y)); } if (a <= b && a > .01 && a < best.t) { const n = [0, 0, 0]; n[ax] = -Math.sign(d[ax]); best = { t: a, n, hit: true }; } }

@@ -137,10 +137,10 @@ export class Renderer {
     this.pending[key] = true; this.after.push(() => b.mapAsync(GPUMapMode.READ).then(() => { cb(b.getMappedRange().slice(0)); b.destroy(); this.pending[key] = false; }).catch(() => { this.pending[key] = false; }));
   }
   // ---------- visibility and batching ----------
-  gather(v, S, cam, planes, shadow, gunOnly) {
+  gather(v, S, cam, planes, shadow, gunOnly) { // gunOnly: what the GPU cannot pick by itself, the gun and the soft things
     let out = []; const items = this.scene.items, st = v.stats, occ = S.occlusion && !shadow; let lod = S.lod, eye = cam.eye;
     for (let i = 0; i < items.length; i++) {
-      const it = items[i]; if (!(it.on || v.cam && it.body) || (shadow && !it.shadow) || ((S.hideGun || this.noGun || v.cam) && it.flags & 1) || (gunOnly && !(it.flags & 1))) continue; if (!shadow) st.objects++;
+      const it = items[i]; if (!(it.on || v.cam && it.body) || (shadow && !it.shadow) || ((S.hideGun || this.noGun || v.cam) && it.flags & 1) || (gunOnly && !(it.flags & 1) && !it.lods[0].busy)) continue; if (!shadow) st.objects++;
       const gun = it.flags & 1; if (planes && !gun && !sphereVisible(planes, it.c, it.r * (shadow ? 1 : S.boundsScale))) { if (!shadow) st.frustumCulled++; continue; }
       if (!shadow) v.candidates.push(it); if (occ && !gun && !v.vis[i]) { st.occluded++; continue; }
       const dx = it.c[0] - eye[0], dy = it.c[1] - eye[1], dz = it.c[2] - eye[2], dist = Math.sqrt(dx * dx + dy * dy + dz * dz); let q = 0;
@@ -326,6 +326,7 @@ export class Renderer {
         this.full(enc, v, OWNNAME(k), k, t, { spec: 'tex tex depth tex tex tex tex tex', res: [cur.view, was.view, depth.view, nrm?.view || blackV, vel?.view || blackV, runs.bloom && v.bloomE?.view || blackV, runs.fog && v.fogE?.view || blackV, S.ssao && aoV || whiteV], b: [...o.knobs], mode: M() }); cur = t; if (tap) { t.toned = toned; tap.at(enc, v, k, t); }
       },
     };
+    if (this.water?.n && !dbg && !flat && !S.rtPrimary && depth) { const t = this.water.draw(this, enc, v, S, { cur, depth, w, h, df, cmp, clear }); if (t) { cur = t; if (tap) tap.at(enc, v, 'water', t); } } // free play
     for (const k of chain) { if (S.autoExposure && !dbg && !metered && !toned && !v.cam && (k === 'bloom' || k === 'tone')) { metered = true; this.meter(enc, v, S, cur); } if (steps[k]) steps[k](); else steps.own(k); }
     if (cur !== out) this.full(enc, v, 'Copy to the screen', 'upsample', out, { spec: 'tex', res: [cur.view] });
     if (tap) { const blow = tap.blow; tap.blow = null; tap.at(enc, v, 'tone', out); tap.blow = blow; }
@@ -359,7 +360,7 @@ export class Renderer {
   gpuCull(enc, v, S, cull, planes, W, frozen) {
     const sc = this.scene, d = this.d, cl = sc.M.clusters(), key = [W.bots, W.lights, sc.me.on, sc.holeN, sc.toys?.rev].join();
     if (!this.clTable) { this.clTable = this.g.bufOf(cl.data, BU.STORAGE, 'cluster table'); this.pairBuf = this.g.buf(300000 * 8, BU.STORAGE, 'pairs'); }
-    if (this.pairKey !== key) { const u = new Uint32Array(600000); let n = 0; for (const it of sc.items) { if (!it.on || it.flags & 1) continue; for (const m of it.lods) for (const c of cl.of.get(m)) { if (n >= 300000) break; u[n * 2] = it.idx; u[n * 2 + 1] = c; n++; } } d.queue.writeBuffer(this.pairBuf, 0, u, 0, n * 2); this.pairN = n; this.pairKey = key; }
+    if (this.pairKey !== key) { const u = new Uint32Array(600000); let n = 0; for (const it of sc.items) { if (!it.on || it.flags & 1 || it.lods[0].busy) continue; for (const m of it.lods) for (const c of cl.of.get(m)) { if (n >= 300000) break; u[n * 2] = it.idx; u[n * 2 + 1] = c; n++; } } d.queue.writeBuffer(this.pairBuf, 0, u, 0, n * 2); this.pairN = n; this.pairKey = key; }
     v.kept ||= this.g.buf(262144 * 16, BU.STORAGE, 'kept clusters'); v.args ||= this.g.buf(32, BU.STORAGE | BU.INDIRECT | BU.COPY_SRC, 'draw arguments'); v.cullU ||= this.g.buf(144, BU.UNIFORM, 'cull settings');
     d.queue.writeBuffer(v.args, 0, new Uint32Array([192, 0, 0, 0, 0, 0, 0, 0])); const f = new Float32Array(36), fp = frustumPlanes(m4.mul(m4.persp(S.fov * Math.PI / 180, v.w / v.h, S.near, S.far, false), m4.view(cull.eye, cull.fwd, cull.up))); for (let i = 0; i < 4; i++) f.set(fp[i], i * 4); f.set(v.hizVP || m4.id(), 16); f.set([(S.gpuFrustum ? 1 : 0) | (S.gpuCone ? 2 : 0) | (S.gpuHiz ? 4 : 0), S.lod ? S.lodScale * (S.fov / 75) : 0, v.hizVP ? 1 : 0, this.pairN], 32); d.queue.writeBuffer(v.cullU, 0, f);
     const c = enc.beginComputePass({ timestampWrites: this.timer.mark(v.tag, 'GPU culling') }); c.setPipeline(this.pipe('gpucull', { cs: 'main', groups: [P0, CULLG] })); c.setBindGroup(0, this.bind(P0, v.frame, this.pslotRes, this.clampS), [0]); c.setBindGroup(1, this.bind(CULLG, this.inst, this.clTable, this.pairBuf, v.kept, v.args, v.hizAll || (this.blackV ||= this.black.createView()), v.cullU)); const g = Math.ceil(this.pairN / 64); c.dispatchWorkgroups(Math.min(1024, g), Math.ceil(this.pairN / 65536)); c.end();

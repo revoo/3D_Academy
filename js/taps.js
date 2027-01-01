@@ -29,7 +29,7 @@ export const PIPES = [
 ];
 export const MODES = { cut: 'Pull it out', white: 'All white', noise: 'Scramble it', freeze: 'Freeze it', late: 'One frame late', plug: 'Plug in another' };
 export const modesOf = id => id === 'world' || id === 'list' ? ['cut', 'noise', 'freeze', 'plug'] : id === 'maps' ? ['cut', 'white', 'noise', 'plug'] : ['cut', 'white', 'noise', 'freeze', 'late', 'plug'];
-export const TW = 192, TH = 108, COLS = 4, ROWS = 6, ORDER = Object.keys(STAGES).filter(k => !STAGES[k].cpu), SHOWN = [...ORDER, 'spot', 'ray', 'gi', 'ssr', 'own1', 'own2', 'own3', 'own4', 'cam', 'end'];
+export const TW = 192, TH = 108, COLS = 4, ROWS = 6, ORDER = Object.keys(STAGES).filter(k => !STAGES[k].cpu), SHOWN = [...ORDER, 'spot', 'ray', 'gi', 'ssr', 'own1', 'own2', 'own3', 'own4', 'cam', 'end', 'water'];
 export const BW = 640, BH = 360; // free play: bigger pictures for the exploded frame
 const RT = 0x10, TB = 0x04, CS = 0x01;
 export class Taps {
