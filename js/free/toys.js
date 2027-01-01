@@ -26,6 +26,7 @@ export const KINDS = {
   button: { name: 'Button', say: 'Stand on it, drop something on it, or press E. Then wire it to something.', size: .6, h: [.5, .2, .5], k: [1, .4, 1], look: 'paint', part: 1, press: 1, val: 0, light: .3, tints: [RED], mesh: M => M.pad() },
   camera: { name: 'Camera', say: 'For its picture, the whole arena is drawn once more.', size: .6, h: [.18, .34, .42], down: .14, look: 'paint', part: 1, eye: 1, val: 60, float: 1.3, tints: [[.34, .36, .38]], mesh: M => M.toycam() },
   screen: { name: 'Screen', say: 'It shows what a camera sees. Point the camera at its own screen.', size: 2, h: [.53, .31, .03], k: [1, .5625, .06], look: 'paint', part: 1, tv: 1, val: 1, float: .01, tints: [WHITE], mesh: M => M.tv() },
+  lens: { name: 'Lens', say: 'Inside the ring, the arena is drawn with other settings. Put two lenses in a row, and their changes add up.', size: 1.1, h: [.52, .52, .04], look: 'paint', lens: 1, val: 1, float: .72, tints: [[.95, .62, .2]], mesh: M => M.ring() },
   cloud: { name: 'Fog cloud', say: 'A ball of real fog. Drag it into the light.', size: 3, r: .5, ghost: 1 },
 };
 export const SETS = {
@@ -101,18 +102,18 @@ export class Toys {
 export const FLOOR = it => /floor|runway|parade ground/.test(it.name);
 // ---------- the tools ----------
 export class Hands {
-  constructor(app, toys, on = {}) { Object.assign(this, { app, T: toys, on, at: null, dist: 4, tools: new Set(['grab', 'place', 'paint', 'erase', 'tie', 'wire', 'shot']), hover: null }); toys.aim = dt => this.tick(dt); }
+  constructor(app, toys, on = {}) { Object.assign(this, { app, T: toys, on, at: null, dist: 4, tools: new Set(['grab', 'place', 'paint', 'erase', 'tie', 'wire', 'shot', 'ask']), hover: null }); toys.aim = dt => this.tick(dt); }
   get D() { return this.on.desk; } get active() { return this.tools.has(this.app.tool) && !this.D.tape.on && !this.D.sheets.on; }
   ray(at = this.at) { const c = this.app.camera(); return { o: c.eye, d: this.app.rayAt(at[0], at[1], c) }; }
   look(at) { const { o, d } = this.ray(at); return this.T.pick(o, d); }
   act(say, undo) { this.on.act?.(say, undo); }
   down(x, y, e) {
-    this.at = [x, y]; if (this.D.sheets.on) { this.D.sheets.press = [x, y]; return false; } if (!this.active) return false; const T = this.T, h = this.look(), tool = this.app.tool, D = this.D;
+    this.at = [x, y]; if (this.D.sheets.on) { this.D.sheets.press = [x, y]; return false; } if (!this.active) return false; if (this.D.memory.on && !e.button && this.app.tool === 'grab') { this.D.memory.click(); return !!this.D.memory.hover; } const T = this.T, h = this.look(), tool = this.app.tool, D = this.D;
     if (tool === 'shot' && e.button !== 1) { const { o, d } = this.ray(); D.shots.fire(o, d, e.button === 2 ? 0 : D.shots.n); return true; }
     if (tool === 'tie' && e.button === 2 && h?.toy) { for (const j of T.joints.filter(q => q.a === h.toy || q.b === h.toy)) D.one.cut(j); return true; }
     if (e.button === 2) { if (h?.toy && !h.toy.K.ghost) { const b = h.toy.b; b.frozen = !b.frozen; b.v = [0, 0, 0]; b.w = [0, 0, 0]; b.wake(); for (const t of T.list) t.b.wake(); this.on.say?.(b.frozen ? 'Frozen. It stays in the air now.' : 'It can move again.'); return true; } return false; }
-    if (e.button || !h) return false;
-    if (tool === 'tie') { D.one.click(h); return true; } if (tool === 'wire') { D.links.click(h); return true; }
+    if (e.button || !h && tool !== 'ask') return false;
+    if (tool === 'ask') { D.asks.ask(x, y); return true; } if (tool === 'tie') { D.one.click(h); return true; } if (tool === 'wire') { D.links.click(h); return true; }
     if (tool === 'grab') { if (!h.toy) { D.one.pick(null); return false; } const t = h.toy; T.held = t; t.b.held = true; t.b.pinned = false; t.b.wake(); this.dist = v3.dist(this.ray().o, t.b.p); this.off = v3.sub(t.b.p, h.at); this.rayD = h.t; this.was = { p: [...t.b.p], q: [...t.b.q], fr: t.b.frozen }; if (!t.K.ghost) t.b.frozen = false; this.on.held?.(t); return true; }
     if (tool === 'place') { this.place(h); return true; } this.stroke = []; this.touch(h); return true;
   }
@@ -132,13 +133,13 @@ export class Hands {
   }
   mark(lines) { // outlines of what the tool would touch
     const a = this.app, T = this.T; for (const t of T.list) if (t.K.ghost) { const n = 28, p = t.b.p, r = t.b.r, on = t === T.held || this.hover?.toy === t; for (const [u, w] of [[0, 1], [0, 2], [1, 2]]) for (let i = 0; i < n; i++) { const q = k => { const c = [...p], g = k / n * 6.2832; c[u] += Math.cos(g) * r; c[w] += Math.sin(g) * r; return c; }; a.line(q(i), q(i + 1), on ? [1, .55, .2, 1] : [1, 1, 1, .35]); } }
-    if (!this.active || !this.at) { this.hover = null; return; } const h = this.hover = T.held ? { toy: T.held, t: v3.dist(a.camera().eye, T.held.b.p) } : this.look(), C = a.tool === 'erase' ? [1, .3, .2, 1] : [1, .62, .2, 1]; if (!h) return;
+    if (!this.active || !this.at || a.tool === 'ask') { this.hover = null; return; } const h = this.hover = T.held ? { toy: T.held, t: v3.dist(a.camera().eye, T.held.b.p) } : this.look(), C = a.tool === 'erase' ? [1, .3, .2, 1] : [1, .62, .2, 1]; if (!h) return;
     if (h.toy && h.toy.b.h) { const b = h.toy.b, c = b.corners().map(l => v3.add(b.p, b.out(v3.mul(l, 1.03)))); for (const [i, j] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) a.line(c[i], c[j], b.frozen ? [.45, .8, 1, 1] : C); }
     else if (h.toy && !h.toy.K.ghost) { const p = h.toy.b.p, r = h.toy.b.r * 1.04; a.box(v3.sub(p, [r, r, r]), v3.add(p, [r, r, r]), h.toy.b.frozen ? [.45, .8, 1, 1] : C); } else if (h.item && (a.tool === 'paint' || a.tool === 'erase' || a.tool === 'shot')) a.box(h.item.lo, h.item.hi, C);
     if (a.tool === 'place' && !h.toy) { const K = KINDS[T.kind], r = (K.r || max(...K.h)) * K.size * T.size, up = v3.mad(h.at, h.n, .02), e = r; a.box(v3.sub(v3.mad(up, h.n, r), [e, e, e]), v3.add(v3.mad(up, h.n, r), [e, e, e]), [1, .62, .2, .8]); }
   }
   key(k) {
-    const a = this.app, tools = { 4: 'grab', 5: 'place', 6: 'paint', 7: 'erase', 8: 'tie', 9: 'wire', 0: 'shot' }; if (tools[k]) { a.setTool(tools[k]); return true; } if (k === 'r') { this.D.rewind(); return true; } if (k === 'o') { this.D.explode(); return true; } if (k === 'escape') { this.D.tape.close(); this.D.sheets.close(); this.D.one.from = null; if (this.D.links.from) { this.D.links.from = null; this.D.links.hint(); } return true; } if ((this.D.tape.on || this.D.sheets.on) && 'pgbz456789023'.includes(k)) return true; if (k === 'e' && a.camMode !== 'free') { const t = this.hover?.toy?.K.press ? this.hover.toy : this.T.list.filter(q => q.K.press).sort((p, q) => v3.dist(p.b.p, a.player.pos) - v3.dist(q.b.p, a.player.pos))[0]; if (t && (t === this.hover?.toy || v3.dist(t.b.p, a.player.pos) < 2.6)) this.T.press(t); return true; } if (k === '3') { this.on.code?.(); return true; } if (k === 'b') { const h = this.at ? this.look() : (() => { const c = a.camera(); return this.T.pick(c.eye, c.fwd); })(); if (h) { this.T.blast(h.at); this.on.say?.('Boom.'); } return true; } if (k === 'z') { this.on.undo?.(); return true; }
+    const a = this.app, tools = { 4: 'grab', 5: 'place', 6: 'paint', 7: 'erase', 8: 'tie', 9: 'wire', 0: 'shot', 3: 'ask' }; if (tools[k]) { a.setTool(tools[k]); return true; } if (k === 'r') { this.D.rewind(); return true; } if (k === 'o') { this.D.explode(); return true; } if (k === 'm') { this.D.slow.toggle(); return true; } if (k === 'n') { this.D.memory.toggle(); return true; } if (this.D.slow.on) { if (k === '[' || k === ']') { this.D.slow.one(k === ']' ? 1 : -1); return true; } if (k === 'p') { this.D.slow.play = !this.D.slow.play; return true; } } if (k === 'escape') { this.D.tape.close(); this.D.sheets.close(); this.D.slow.close(); this.D.memory.close(); this.D.one.from = null; if (this.D.links.from) { this.D.links.from = null; this.D.links.hint(); } return true; } if ((this.D.tape.on || this.D.sheets.on) && 'pgbz456789023'.includes(k)) return true; if (k === 'e' && a.camMode !== 'free') { const t = this.hover?.toy?.K.press ? this.hover.toy : this.T.list.filter(q => q.K.press).sort((p, q) => v3.dist(p.b.p, a.player.pos) - v3.dist(q.b.p, a.player.pos))[0]; if (t && (t === this.hover?.toy || v3.dist(t.b.p, a.player.pos) < 2.6)) this.T.press(t); return true; } if (k === 'b') { const h = this.at ? this.look() : (() => { const c = a.camera(); return this.T.pick(c.eye, c.fwd); })(); if (h) { this.T.blast(h.at); this.on.say?.('Boom.'); } return true; } if (k === 'z') { this.on.undo?.(); return true; }
     if ((k === 'delete' || k === 'backspace') && this.hover?.toy) { const t = a.tool; a.tool = 'erase'; this.stroke = null; this.touch(this.hover); a.tool = t; return true; } return false;
   }
 }

@@ -37,7 +37,7 @@ struct Frame {
 struct Instance { model: mat4x4f, prev: mat4x4f, tint: vec4f, info: vec4u }; // info: material, flags, bones, previous bones
 struct Light { pos: vec4f, color: vec4f };   // pos.w = radius
 struct Material { a: vec4f, b: vec4f };      // a: texture layer, uv scale, roughness, metalness   b: normal strength, glow
-struct Pass { vp: mat4x4f, a: vec4f, b: vec4f };
+struct Pass { vp: mat4x4f, a: vec4f, b: vec4f, c: mat4x4f };
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var<storage, read> instances: array<Instance>;
 @group(0) @binding(2) var<storage, read> drawIds: array<u32>;
@@ -1029,6 +1029,27 @@ struct SheetOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
   return vec4f(mix(c, edge, rim), 1) * P.b.x;
 }
 `;
+SRC.glass = /* wgsl */`// Free play: a flat thing in the arena that shows a picture. P.a: kind, fade, two lenses, hidden parts still show   P.b: part of the picture
+@group(1) @binding(0) var pic: texture_2d<f32>;
+@group(1) @binding(1) var depthTex: texture_depth_2d;
+struct GlassOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) k: u32) -> GlassOut {
+  let q = array<vec2f, 6>(vec2f(0, 0), vec2f(1, 0), vec2f(0, 1), vec2f(0, 1), vec2f(1, 0), vec2f(1, 1))[k]; return GlassOut(P.vp * vec4f(q.x - 0.5, 0.5 - q.y, 0, 1), q);
+}
+@fragment fn fs(i: GlassOut) -> @location(0) vec4f {
+  let at = i.pos.xy * F.outSize.zw; let d = textureLoad(depthTex, vec2i(at * F.screen.xy), 0); let wall = select(viewDepth(d), 1e9, d == F.z.z);
+  if (wall < viewDepth(i.pos.z) - 0.015 && P.a.w < 0.5) { discard; }
+  if (P.a.x < 0.5) {   // a lens: show the other picture at exactly the same place on the screen
+    let r = length(i.uv - 0.5) * 2; if (r > 1) { discard; }
+    if (P.a.z > 0.5) { // only where the line of sight also goes through the second lens
+      let h = P.c * vec4f(at.x * 2 - 1, 1 - at.y * 2, 1, 0); if (h.z <= 0 || length(h.xy / h.z) > 0.5 || wall < 1 / h.z - 0.015) { discard; }
+    }
+    return vec4f(textureSampleLevel(pic, samp, at, 0).rgb * (1 - 0.35 * smoothstep(0.93, 1.0, r)), 1);
+  }
+  let c = textureSampleLevel(pic, samp, P.b.xy + i.uv * P.b.zw, 0).rgb; return vec4f(c, 1) * P.a.y;
+}
+`;
+
 export const ORIGINAL = { ...SRC };
 
 // Which modules make up each program.
@@ -1040,7 +1061,7 @@ export const PROGRAMS = {
 };
 // Post passes see only the structs from "common" plus their own bindings.
 export const TRACED = ['raytrace', 'gi', 'bake', 'probe'];
-export const POST = [...TRACED, 'settle', 'smoothlight', 'fog', 'gpucull', 'pyramid', 'fill', 'ssao', 'ssaoblur', 'ssr', 'particles', 'upsample', 'taa', 'bloom', 'tonemap', 'fxaa', 'remix', 'show', 'showDepth', 'showShadow', 'present', 'lines', 'occlusion', 'reduce', 'glowadd', 'sheet'];
+export const POST = [...TRACED, 'settle', 'smoothlight', 'fog', 'gpucull', 'pyramid', 'fill', 'ssao', 'ssaoblur', 'ssr', 'particles', 'upsample', 'taa', 'bloom', 'tonemap', 'fxaa', 'remix', 'show', 'showDepth', 'showShadow', 'present', 'lines', 'occlusion', 'reduce', 'glowadd', 'sheet', 'glass'];
 const stripBindings = s => s.split('\n').filter(l => !l.startsWith('@group')).join('\n');
 // Free play: places in the shaders where the learner can plug in a few lines of code. `at` finds the line, `put` wraps it in a call.
 // `pre` and `post` surround the learner's lines, so they can use simple names such as color and place.
@@ -1120,7 +1141,7 @@ export function compose(name, nonce = 0) { // returns {code, map: [{module, star
   else {
     add('common', stripBindings(SRC.common)); add('postcommon', SRC.postcommon);
     if (name === 'ssr' || TRACED.includes(name)) add('sky', SRC.sky); if (TRACED.includes(name)) add('tracer', SRC.tracer);
-    if (!['particles', 'lines', 'occlusion', 'reduce', 'gpucull', 'sheet', ...TRACED].includes(name)) add('full', SRC.full);
+    if (!['particles', 'lines', 'occlusion', 'reduce', 'gpucull', 'sheet', 'glass', ...TRACED].includes(name)) add('full', SRC.full);
     add(name, SRC[name]);
   }
   let line = 1; const map = []; let code = '';

@@ -95,7 +95,7 @@ export class Scene {
     this.door = this.item('sliding door', M.box([.12, 3, 3.4]), 'gunmetal', m4.move(-19.6, 1.5, 19.3), { tint: [.55, .56, .6], group: 'door' }); this.doorBox = { lo: [0, 0, 0], hi: [0, 0, 0] }; this.solid.push(this.doorBox); this.doorAt = 1;
     this.bulb = this.item('lamp', M.sphere(1), 'glow', m4.id(), { tint: [1, .75, .45], shadow: false, on: false, group: 'lamp' }); this.tube = this.item('tube light', M.pillar(1, 1), 'tube glass', m4.id(), { tint: [1, .86, .7], shadow: false, on: false, group: 'lamp' });
     this.world = this.items.length;
-    for (const k of ['wheel', 'nozzle', 'pad', 'toycam', 'tv', 'rod']) M[k](); // free play: parts for machines
+    for (const k of ['wheel', 'nozzle', 'pad', 'toycam', 'tv', 'rod', 'ring']) M[k](); // free play: parts for machines
     this.toyAt = this.items.length; for (let i = 0; i < TOYS; i++) this.item('toy', M.box([1, 1, 1]), 'paint', m4.id(), { group: 'toy', on: false }); // free play: spare objects, switched on when you spawn something
   }
   slotBase(slot, half) { return BONE0 + (half * SLOTS + slot) * JN; }
@@ -126,7 +126,7 @@ export class Scene {
     const W = this.W, t0 = performance.now(); this.frame++; this.toys?.step(dt * W.speed, player); this.time += dt * W.speed; const d = dt * W.speed, half = this.frame & 1;
     const cpu = W.anim === 'cpu'; let anim = 0;
     for (let i = 0; i < MAXBOTS; i++) {
-      const b = this.bots[i], it = b.it; if (i >= W.bots) { it.on = false; b.jump = true; continue; } it.on = true; it.prev = it.model;
+      const b = this.bots[i], it = b.it; if (i >= W.bots || this.noBots) { it.on = false; b.jump = true; continue; } it.on = true; it.prev = it.model;
       let moved = 0;
       if (b.dead) { b.dead += d; if (b.dead > 4) { b.dead = 0; b.hp = 3; b.jump = true; } }
       else if (b.near) { const len = v3.dist(b.a, b.b), v = 1.25 * d; b.t += b.dir * v / len; if (b.t > 1) { b.t = 1; b.dir = -1; } if (b.t < 0) { b.t = 0; b.dir = 1; } moved = v; b.pos = v3.lerp(b.a, b.b, b.t); const want = Math.atan2(-(b.b[0] - b.a[0]) * b.dir, -(b.b[2] - b.a[2]) * b.dir); let q = want - b.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); b.yaw += q * Math.min(1, d * 6); }
@@ -140,7 +140,7 @@ export class Scene {
       const h = it.r; it.c = [b.pos[0], .95, b.pos[2]]; it.r = 1.25; it.lo = [b.pos[0] - .7, -.05, b.pos[2] - .7]; it.hi = [b.pos[0] + .7, 1.95, b.pos[2] + .7]; if (fall) { it.lo = [b.pos[0] - 2, -.05, b.pos[2] - 2]; it.hi = [b.pos[0] + 2, 1.95, b.pos[2] + 2]; it.r = 2.3; }
       this.write(it);
     }
-    for (let i = 0; i < this.blobs.length; i++) { const s = this.blobs[i], b = this.bots[i], on = !!W.blobs && i < W.bots; if (!on && !s.on) continue; s.on = on; s.prev = s.model; s.model = m4.trs([b.pos[0], .012, b.pos[2]], 0, .46, -Math.PI / 2); this.bounds(s); this.write(s); }
+    for (let i = 0; i < this.blobs.length; i++) { const s = this.blobs[i], b = this.bots[i], on = !!W.blobs && i < W.bots && !this.noBots; if (!on && !s.on) continue; s.on = on; s.prev = s.model; s.model = m4.trs([b.pos[0], .012, b.pos[2]], 0, .46, -Math.PI / 2); this.bounds(s); this.write(s); }
     this.botHalf = half;
     // player body, gun in hand, gun in view
     const body = camMode !== 'first'; this.me.on = body; const o = this.slotBase(MAXBOTS, half); this.me.prev = this.me.model; this.me.boneP = this.me.bone || o; this.me.model = m4.trs(player.pos, player.yaw); const G = poseRobot(player.phase, this.bones, o * 16, clamp(player.speed / 4, 0, 1), 1); this.me.bone = o; this.bounds(this.me); this.write(this.me);

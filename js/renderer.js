@@ -112,21 +112,25 @@ export class Renderer {
     for (let i = 1; i < vs.length; i++) { const r = enc.beginRenderPass({ colorAttachments: [{ view: vs[i], loadOp: 'clear', storeOp: 'store' }] }); r.setPipeline(p); r.setBindGroup(0, this.bind('tex samp', vs[i - 1], this.clampS)); r.draw(3); r.end(); }
   }
   tex(v, name, w, h, format, usage, layers = 1) { // a render target owned by one view, rebuilt when its size changes
-    w = Math.max(1, w | 0); h = Math.max(1, h | 0); const k = [w, h, format, usage, layers].join(); let e = v.t[name];
-    if (!e || e.k !== k) { if (e) { const old = e.tex; setTimeout(() => old.destroy(), 500); } const t = this.g.tex(w, h, format, usage, { layers, label: v.tag + ' ' + name }); e = v.t[name] = { k, tex: t, view: t.createView(layers > 1 || name.startsWith('shadow') ? { dimension: '2d-array' } : {}), w, h, fresh: true }; if (name.startsWith('shadow')) e.slices = Array.from({ length: layers }, (_, i) => t.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 })); if (name.startsWith('hist')) v.histOK = false; this.sizes.set(e.view, w * h * layers * (BPP[format] || 4)); }
+    w = Math.max(1, w | 0); h = Math.max(1, h | 0); const k = [w, h, format, usage, layers].join(); let e = v.t[name]; if (e) e.used = this.frame;
+    if (!e || e.k !== k) { if (e) { const old = e.tex; setTimeout(() => old.destroy(), 500); } const t = this.g.tex(w, h, format, usage, { layers, label: v.tag + ' ' + name }); e = v.t[name] = { k, tex: t, view: t.createView(layers > 1 || name.startsWith('shadow') ? { dimension: '2d-array' } : {}), w, h, fresh: true, used: this.frame }; if (name.startsWith('shadow')) e.slices = Array.from({ length: layers }, (_, i) => t.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 })); if (name.startsWith('hist')) v.histOK = false; this.sizes.set(e.view, w * h * layers * (BPP[format] || 4)); }
     return e;
   }
   // ---------- small helpers used while recording ----------
-  slot(vp, a = [0, 0, 0, 0], b = [0, 0, 0, 0]) { const i = this.pn++; if (i >= 512) throw new Error('too many passes'); const o = i * PSLOT / 4; if (vp) this.pdata.set(vp, o); this.pdata.set(a, o + 16); this.pdata.set(b, o + 20); return i * PSLOT; }
+  slot(vp, a = [0, 0, 0, 0], b = [0, 0, 0, 0], c) { const i = this.pn++; if (i >= 512) throw new Error('too many passes'); const o = i * PSLOT / 4; if (vp) this.pdata.set(vp, o); this.pdata.set(a, o + 16); this.pdata.set(b, o + 20); if (c) this.pdata.set(c, o + 24); return i * PSLOT; }
   moved(v, kind, bytes) { v.bw[kind] = (v.bw[kind] || 0) + bytes; }
   out(v, pass) { return v.S.yank.length > 0 && v.S.yank.includes(pass); } // free play: this pass was pulled out of the frame
-  ev(v, pass, label, tris, show) { v.events.push({ pass, label, tris, show }); if (this.out(v, pass)) return false; return v.limit == null || v.events.length <= v.limit; }
+  ev(v, pass, label, tris, show) { v.events.push({ pass, label, tris, show }); if (this.out(v, pass)) return false; return v.limit == null || v.events.length <= Math.ceil(v.limit); }
+  part(v) { const n = v.limit == null ? 0 : Math.ceil(v.limit); return n && v.events.length === n ? v.limit - n + 1 : 1; } // slow motion: how much of the newest step is done
+  cut(v, r, w, h, k = 1) { // a lens only needs the part of the picture that it covers
+    const q = v.rect; if (!q && k >= 1) return; const [x0, y0, x1, y1] = q || [0, 0, 1, 1], x = Math.floor(x0 * w), y = Math.floor(y0 * h); r.setScissorRect(x, y, Math.max(0, Math.min(w, Math.ceil(x1 * w)) - x), Math.max(0, Math.round((Math.min(h, Math.ceil(y1 * h)) - y) * k)));
+  }
   full(enc, v, name, prog, target, o = {}) { // fullscreen pass: one triangle that covers the target
     const ok = o.silent || this.ev(v, name, o.label || 'full-screen triangle', 1, o.show || { e: target, mode: o.mode || 0 });
     const p = this.pipe(prog, { groups: [P0, o.spec], fs: o.fs || 'fs', t: [target.fmt || target.tex.format], blend: o.blend, c: o.c }), off = this.slot(null, o.a, o.b);
     const r = enc.beginRenderPass({ label: name, colorAttachments: [{ view: target.view, loadOp: o.load ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }], timestampWrites: o.notime ? undefined : this.timer.mark(v.tag, name, o.debug) });
     if (!o.silent) { this.moved(v, 'Screen-sized images', (this.sizes.get(target.view) || 0) * (o.blend ? 2 : 1)); for (const x of o.res) this.moved(v, 'Screen-sized images', Math.min(this.sizes.get(x) || 0, target.w * target.h * 8)); }
-    if (ok) { r.setPipeline(p); r.setBindGroup(0, this.bind(P0, v.frame, this.pslotRes, this.clampS), [off]); r.setBindGroup(1, this.bind(o.spec, ...o.res)); r.draw(3); } r.end();
+    if (ok) { if (o.box) r.setScissorRect(...o.box); else if (v.rect && Math.abs(target.w / target.h / (v.w / v.h) - 1) < .05) this.cut(v, r, target.w, target.h); r.setPipeline(p); r.setBindGroup(0, this.bind(P0, v.frame, this.pslotRes, this.clampS), [off]); r.setBindGroup(1, this.bind(o.spec, ...o.res)); r.draw(3); } r.end();
   }
   readback(enc, key, src, size, cb) { // copy a few bytes to the CPU, skipping frames while one copy is in flight
     if (this.pending[key]) return; const b = this.d.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST }); if (src instanceof GPUBuffer) enc.copyBufferToBuffer(src, 0, b, 0, size); else enc.copyTextureToBuffer(src, { buffer: b, bytesPerRow: 256 }, [1, 1]);
@@ -152,7 +156,8 @@ export class Renderer {
   drawBatches(r, v, pass, batches, show, pull) {
     const st = v.stats, ps = st.pass[pass] ||= { draws: 0, tris: 0 };
     if (!pull) for (const b of batches) this.moved(v, 'Vertices', b.n * (b.mesh.nverts * (v.S.smallVerts ? 28 : 60) + b.mesh.count * 4));
-    for (const b of batches) { const ok = pull || this.ev(v, pass, b.label, b.mesh.tris * b.n, show); if (!pull) { ps.draws++; ps.tris += b.mesh.tris * b.n; st.draws++; st.tris += b.mesh.tris * b.n; } if (ok) { if (pull) r.draw(b.mesh.count, b.n, b.mesh.first, b.first); else r.drawIndexed(b.mesh.count, b.n, b.mesh.first, 0, b.first); } }
+    if (v.rect && !/hadow/.test(pass)) this.cut(v, r, v.w, v.h);
+    for (const b of batches) { const ok = pull || this.ev(v, pass, b.label, b.mesh.tris * b.n, show), part = pull ? 1 : this.part(v); if (!pull) { v.events.at(-1).grow = true; ps.draws++; ps.tris += b.mesh.tris * b.n; st.draws++; st.tris += b.mesh.tris * b.n; } if (ok) { if (pull) r.draw(b.mesh.count, b.n, b.mesh.first, b.first); else if (part < 1) { const q = part * b.n, n = Math.floor(q), c = Math.floor((q - n) * b.mesh.tris) * 3; if (n) r.drawIndexed(b.mesh.count, n, b.mesh.first, 0, b.first); if (c) r.drawIndexed(c, 1, b.mesh.first, 0, b.first + n); } else r.drawIndexed(b.mesh.count, b.n, b.mesh.first, 0, b.first); } }
   }
   // ---------- the camera and everything derived from it ----------
   setupFrame(v, S, cam, cull, W, w, h, ow, oh) {
@@ -194,7 +199,7 @@ export class Renderer {
     const C = { NORMAL_MAP: S.normalMap && S.tex, SHADING: shading, SHADOWS: shadows, CASCADES: S.cascades, FILTER: { hard: 0, pcf3: 1, pcf5: 2, disc: 3, pcss: 4 }[S.shadowFilter], CLUSTERED: clustered, DEBUG: dbg, AO: S.ssao, RAYS: (S.rtReflect ? 1 : 0) | (S.rtShadow ? 2 : 0), WARP: warped, PROBE: S.probe, GI: { flat: 0, none: 1, baked: 2, probes: 3, traced: 4 }[S.gi], LAMP_SHADOWS: S.lampShadows && W.lamp };
     const g0 = this.bind(G0, v.frame, this.taps.fault.world ? this.taps.worldFor(v) : this.inst, this.idBuf, this.boneBuf, this.lightBuf, v.clusters, this.matBuf), g1 = this.bind(G1, this.pslotRes);
     const geo = (r, off = 0) => { r.setBindGroup(0, g0); r.setBindGroup(1, g1, [off]); r.setVertexBuffer(0, small ? this.vbSmall : this.vb); r.setIndexBuffer(this.ib, 'uint32'); };
-    const tap = this.taps.busy && !v.cam ? this.taps : null;
+    const tap = this.taps.busy && !v.cam && !v.lens ? this.taps : null;
     this.hooked = S.hooked;
     // 1. assign lights to clusters
     if (clustered && !this.out(v, 'Light clusters')) { const p = this.pipe('cluster', { cs: 'main', groups: ['u', 'ro rw u'] }), c = enc.beginComputePass({ timestampWrites: this.timer.mark(T, 'Light clusters') }); c.setPipeline(p); c.setBindGroup(0, this.bind('u', v.frame)); c.setBindGroup(1, this.bind('ro rw u', this.lightBuf, v.clusters, v.frame)); c.dispatchWorkgroups(4, 3, 6); c.end(); }
@@ -262,7 +267,7 @@ export class Renderer {
     } else {
       const p = this.pipe('main', { groups: [G0, G1, G2], vs: VS, fs: 'fsMain', t: [cf], vb: VBK, d: { f: df, w: pre || !S.depthTest ? 0 : 1, c: pre ? 'equal' : cmp }, cull: cull3, c: C }), sky = this.pipe('main', { groups: [G0, G1, G2], vs: 'vsSky', fs: 'fsSky', t: [cf], d: { f: df, w: 0, c: skyCmp }, c: C });
       const r = enc.beginRenderPass({ colorAttachments: [att(color)], depthStencilAttachment: dAtt(pre), timestampWrites: this.timer.mark(T, 'Main pass') }), show = { e: color, mode: 1 }; geo(r); r.setBindGroup(2, surf(aoV, rayV));
-      const doSky = () => { if (this.ev(v, 'Main pass', 'sky', 1, show)) { r.setPipeline(sky); r.draw(3); } }; const skyAt = S.noSky ? '' : S.skyAt || (S.depthTest ? 'last' : 'first'); if (skyAt === 'first') doSky(); r.setPipeline(p); this.drawBatches(r, v, 'Main pass', batches, show);
+      const doSky = () => { const ok = this.ev(v, 'Main pass', 'sky', 1, show); v.events.at(-1).grow = true; if (ok) { const k = this.part(v); if (k < 1) this.cut(v, r, w, h, k); r.setPipeline(sky); r.draw(3); } }; const skyAt = S.noSky ? '' : S.skyAt || (S.depthTest ? 'last' : 'first'); if (skyAt === 'first') doSky(); r.setPipeline(p); this.drawBatches(r, v, 'Main pass', batches, show);
       if (gpu) { r.setPipeline(this.pipe('mainc', { groups: [G0, G1, G2, 'vro vro vro'], vs: 'vsCluster', fs: 'fsMain', t: [cf], d: { f: df, w: S.depthTest ? 1 : 0, c: cmp }, cull: cull3, c: C })); r.setBindGroup(3, this.bind('vro vro vro', this.vb, this.ib, v.kept)); if (!this.out(v, 'Main pass')) r.drawIndirect(v.args, 0); v.stats.draws++; this.ev(v, 'Main pass', 'everything the GPU kept (one indirect draw)', v.gpuInfo ? v.gpuInfo.kept * 64 : 0, show); }
       if (skyAt === 'last') doSky(); r.end();
       if (gpu && S.gpuHiz && !frozen) this.buildPyramid(enc, v, depth, w, h);
@@ -277,7 +282,7 @@ export class Renderer {
     if (S.occlusion && !frozen && v.limit == null) this.occlusionPass(enc, v, S, cam, df); else if (!S.occlusion) v.vis.fill(1);
     // 8 to 12. Everything that works on the picture. Each step takes the picture, changes it, and hands it on. Free play can move the steps.
     const flat = dbg || S.view === 'tris' || S.view === 'wire', fun = !dbg && (S.pixel > 1 || S.steps > 1 || S.mirrors > 1 || S.outline > 0 || S.tv > 0 || S.thermal > 0 || S.hue > 0 || S.waves > 0 || (this.hooks?.last && S.hooked));
-    const runs = { ssr: S.ssr && !S.rtPrimary && lit && !dbg, fog: (S.fog > 0 || v.nclouds) && !dbg && lit, smoke: true, taa: S.aa === 'taa' && !dbg, bloom: S.bloom && !flat, tone: true, fxaa: S.aa === 'fxaa', fun }, chain = (S.order.length ? S.order : CHAIN).filter(k => runs[k] ?? (!flat && !v.cam && this.own[k]?.on)), last = chain.findLast(k => !LAYS.includes(k)); v.chain = chain;
+    const runs = { ssr: S.ssr && !S.rtPrimary && lit && !dbg, fog: (S.fog > 0 || v.nclouds) && !dbg && lit, smoke: true, taa: S.aa === 'taa' && !dbg, bloom: S.bloom && !flat, tone: true, fxaa: S.aa === 'fxaa', fun }, chain = (S.order.length ? S.order : CHAIN).filter(k => runs[k] ?? (!flat && !v.cam && this.own[k]?.on && (!this.inLens?.(k) || !!S.lensOwn?.includes(k)))), last = chain.findLast(k => !LAYS.includes(k)); v.chain = chain;
     const out = this.tex(v, 'out', ow, oh, LDR, RT | TB | CS); v.outE = out; v.hdrE = cur; let toned = false, metered = false, bloomV = blackV, n = 0; const M = () => toned ? 0 : 1;
     const next = k => k === last && toned ? out : toned ? this.tex(v, 'ldr' + n++, ow, oh, LDR, RT | TB) : this.tex(v, 'mid' + n++, cur.w, cur.h, HDR, RT | TB); // where a step writes
     const base = () => { if (!cur.keep) return cur; const t = toned ? this.tex(v, 'ldr' + n++, cur.w, cur.h, LDR, RT | TB) : this.tex(v, 'mid' + n++, cur.w, cur.h, HDR, RT | TB); this.full(enc, v, 'Copy the picture', 'upsample', t, { spec: 'tex', res: [cur.view], mode: M() }); return cur = t; }; // never paint over a picture that the next frame still needs
@@ -294,7 +299,7 @@ export class Renderer {
           const q = this.qdata ||= new Float32Array(64000); for (let i = 0; i < nq; i++) { const z = quads[i]; q.set([...z.c, z.kind, ...z.r, z.seed, ...z.u, 0, ...z.col, z.a], i * 16); } d.queue.writeBuffer(v.quads, 0, q, 0, nq * 16);
           const half = S.halfSmoke || !fits, wr = S.smokeDepthWrite && !half, tgt = half ? this.tex(v, 'smoke', w / 2, h / 2, HDR, RT | TB) : base(), p = this.pipe('particles', { groups: [P0, qspec], t: [tgt.tex.format], blend: 'over', d: half ? undefined : { f: df, w: wr, c: cmp } });
           const r = enc.beginRenderPass({ colorAttachments: [att(tgt, !half)], depthStencilAttachment: half ? undefined : wr ? dAtt(true) : { view: depth.view, depthReadOnly: true }, timestampWrites: this.timer.mark(T, 'Smoke and glass') });
-          if (this.ev(v, 'Smoke and glass', `${nq} transparent quads`, nq * 2, { e: tgt, mode: half ? 1 : M() })) { v.stats.draws++; v.stats.tris += nq * 2; r.setPipeline(p); r.setBindGroup(0, this.bind(P0, v.frame, this.pslotRes, this.clampS), [this.slot(null, [S.soft && !wr ? 1 : 0, half ? 1 : 0, S.additive ? 1 : 0, 0], [half ? 2 : 1, 0, 0, 0])]); r.setBindGroup(1, this.bind(qspec, v.quads, wr ? (this.noDepthV ||= this.noDepth.createView()) : depth.view)); r.draw(6, nq); } r.end(); if (tap && half) tap.at(enc, v, 'smoke', tgt);
+          if (this.ev(v, 'Smoke and glass', `${nq} transparent quads`, nq * 2, { e: tgt, mode: half ? 1 : M() })) { v.stats.draws++; v.stats.tris += nq * 2; r.setPipeline(p); r.setBindGroup(0, this.bind(P0, v.frame, this.pslotRes, this.clampS), [this.slot(null, [S.soft && !wr ? 1 : 0, half ? 1 : 0, S.additive ? 1 : 0, 0], [half ? 2 : 1, 0, 0, 0])]); r.setBindGroup(1, this.bind(qspec, v.quads, wr ? (this.noDepthV ||= this.noDepth.createView()) : depth.view)); r.draw(6, Math.ceil(nq * this.part(v))); v.events.at(-1).grow = true; } r.end(); if (tap && half) tap.at(enc, v, 'smoke', tgt);
           if (half) this.full(enc, v, 'Smoke upsample', 'upsample', base(), { spec: 'tex', res: [tgt.view], blend: 'over', load: true, mode: M() });
         }
         if (S.swarm !== 'none' && !dbg && !v.cam && fits) { const t = base(); this.swarm?.draw(enc, v, S, t, t.tex.format, depth, df, cmp); }
@@ -326,8 +331,10 @@ export class Renderer {
     if (tap) { const blow = tap.blow; tap.blow = null; tap.at(enc, v, 'tone', out); tap.blow = blow; }
     // ---- everything below only runs for inspection and is not counted in the frame cost ----
     if ((S.view === 'overdraw' || v.wantOverdraw) && !S.rtPrimary) this.overdrawPass(enc, v, S, batches, { w, h, cmp, pre, df, C, geo, surf, clear, nq, qspec, cull3 });
-    let sh = null; if (v.limit != null) { const e = v.events[Math.min(v.limit, v.events.length) - 1]; sh = e ? e.show : null; v.at = e; } else sh = { depth: { e: depth, mode: 2 }, velocity: vel && { e: vel, mode: 5 }, ao: v.aoE && S.ssao && { e: v.aoE, mode: 6 }, shadowmap: shadows && { shadow: v.t.shadow, n: S.cascades }, overdraw: v.t.overdraw && { e: v.t.overdraw, mode: 7, k: 12 }, bloom: S.bloom && { e: v.bloomE, mode: 1 }, lampmap: spotView !== this.noShadowView && { shadow: v.t.shadowSpot, n: 4, first: wantT ? 0 : 1 }, area: areaV && { e: v.areaE, mode: 6 }, fog: (S.fog > 0 || v.nclouds) && v.fogE && { e: v.fogE, mode: 1 }, rtcost: v.t.raycost && (S.rtReflect || S.rtShadow || S.rtPrimary) && { e: v.t.raycost, mode: 9, k: 120 } }[S.view] || null;
-    if (sh && sh.e !== out) { const isD = sh.e === depth; this.full(enc, v, 'Inspect', sh.shadow ? 'showShadow' : isD ? 'showDepth' : 'show', out, { spec: sh.shadow ? 'darr' : isD ? 'depth' : 'tex', res: [sh.shadow ? sh.shadow.view : sh.e.view], a: [sh.mode || 0, sh.n || sh.k || 1, 0, 0], silent: true, debug: true, notime: true }); }
+    let sh = null; if (v.limit != null) { const i = Math.min(Math.ceil(v.limit), v.events.length) - 1, e = v.events[i], k = Math.ceil(v.limit) > v.events.length ? 1 : v.limit - i; sh = e ? e.show : null; v.at = e; v.wipe = null; if (e && !e.grow && k < 1) v.wipe = { k, sh: v.events.slice(0, i).findLast(q => !this.out(v, q.pass))?.show }; } else sh = { depth: { e: depth, mode: 2 }, velocity: vel && { e: vel, mode: 5 }, ao: v.aoE && S.ssao && { e: v.aoE, mode: 6 }, shadowmap: shadows && { shadow: v.t.shadow, n: S.cascades }, overdraw: v.t.overdraw && { e: v.t.overdraw, mode: 7, k: 12 }, bloom: S.bloom && { e: v.bloomE, mode: 1 }, lampmap: spotView !== this.noShadowView && { shadow: v.t.shadowSpot, n: 4, first: wantT ? 0 : 1 }, area: areaV && { e: v.areaE, mode: 6 }, fog: (S.fog > 0 || v.nclouds) && v.fogE && { e: v.fogE, mode: 1 }, rtcost: v.t.raycost && (S.rtReflect || S.rtShadow || S.rtPrimary) && { e: v.t.raycost, mode: 9, k: 120 } }[S.view] || null;
+    const inspect = (sh, box) => { const isD = sh.e === depth; this.full(enc, v, 'Inspect', sh.shadow ? 'showShadow' : isD ? 'showDepth' : 'show', out, { spec: sh.shadow ? 'darr' : isD ? 'depth' : 'tex', res: [sh.shadow ? sh.shadow.view : sh.e.view], a: [sh.mode || 0, sh.n || sh.k || 1, 0, 0], silent: true, debug: true, notime: true, box, load: !!box }); };
+    if (sh && sh.e !== out) inspect(sh);
+    if (v.limit != null && v.wipe) { const y = Math.round(oh * v.wipe.k), p = v.wipe.sh; if (y < oh) { if (p && p.e !== out) inspect(p, [0, y, ow, oh - y]); else if (!p) this.full(enc, v, 'Inspect', 'fill', out, { spec: 'tex', res: [blackV], silent: true, debug: true, notime: true, box: [0, y, ow, oh - y], load: true }); } } // slow motion: the older picture is still there below the line
     if (this.wantPixel?.tag === T) { const { x, y, cb } = this.wantPixel, X = clamp(Math.floor(x * ow), 0, ow - 1), Y = clamp(Math.floor(y * oh), 0, oh - 1); this.wantPixel = null; this.readback(enc, 'px', { texture: out.tex, origin: [X, Y] }, 4, b => cb([...new Uint8Array(b)])); }
     v.cpu += (performance.now() - t0 - v.cpu) * .06;
   }
@@ -383,7 +390,7 @@ export class Renderer {
   }
   // ---------- called once per animation frame ----------
   frameStart() { this.scene.hideMe = this.views.B.S?.rtPrimary || this.views.A.S?.rtPrimary;
-    this.frame++; this.pn = 1; this.idn = 0; this.after = []; this.pslotRes ||= { buffer: this.pbuf, size: 96 }; this.timer.begin(); const sc = this.scene, q = this.d.queue, s = sc.dynStart * INST, e = sc.items.length * INST;
+    this.frame++; this.pn = 1; this.idn = 0; this.after = []; this.pslotRes ||= { buffer: this.pbuf, size: 160 }; this.timer.begin(); const sc = this.scene, q = this.d.queue, s = sc.dynStart * INST, e = sc.items.length * INST;
     if (sc.instDirty !== false) { q.writeBuffer(this.inst, 0, sc.inst); sc.instDirty = false; } const robots = s + Math.max(1, sc.W.bots) * INST; q.writeBuffer(this.inst, s * 4, sc.inst, s, robots - s); const rest = s + MAXBOTS * INST; q.writeBuffer(this.inst, rest * 4, sc.inst, rest, e - rest);
     const half = sc.botHalf || 0, F16 = 16; if (sc.W.anim === 'cpu' && sc.W.bots) { const o = sc.slotBase(0, half) * F16; q.writeBuffer(this.boneBuf, o * 4, sc.bones, o, sc.W.bots * JN * F16); } const me = sc.slotBase(MAXBOTS, half) * F16; q.writeBuffer(this.boneBuf, me * 4, sc.bones, me, JN * F16);
     if (sc.nlights) q.writeBuffer(this.lightBuf, 0, sc.lightData, 0, sc.nlights * 8); return this.enc = this.d.createCommandEncoder();

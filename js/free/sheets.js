@@ -10,7 +10,7 @@ const ORDER = ['shadow', 'spot', 'depth', 'normal', 'motion', 'ao', 'ray', 'gi',
 export class Sheets {
   constructor(desk) { Object.assign(this, { desk, a: desk.app, on: false, gap: 1.5, list: [], pin: null, hover: null, px: null }); }
   async open() {
-    const a = this.a, r = a.r, T = r.taps; if (this.on || this.busy) return; document.exitPointerLock?.(); this.desk.tape.close(); this.busy = true; const c = a.camera(); this.was = { mode: a.camMode, paused: a.paused, free: a.free && { ...a.free }, show: a.show }; a.show = 'on'; a.paused = true; await this.shoot(); this.busy = false; if (!this.desk.on) return;
+    const a = this.a, r = a.r, T = r.taps; if (this.on || this.busy) return; document.exitPointerLock?.(); this.desk.tape.close(); this.desk.slow.close(); this.desk.memory.close(); this.busy = true; const c = a.camera(); this.was = { mode: a.camMode, paused: a.paused, free: a.free && { ...a.free }, show: a.show }; a.show = 'on'; a.paused = true; await this.shoot(); this.busy = false; if (!this.desk.on) return;
     const f = v3.norm([c.fwd[0], 0, c.fwd[2]]); this.eye = [...c.eye]; this.f = f; this.r = v3.norm(v3.cross(f, [0, 1, 0])); this.mid = max(1.3, c.eye[1]); this.on = true; a.camMode = 'free'; a.frozen = null; this.stand(); this.bar(); a.late = enc => this.draw(enc); this.desk.did('explode'); this.desk.compare(); this.desk.shelf();
   }
   // the next frame also draws the picture of every pass into one big texture. It is read back once, so the numbers can be shown
