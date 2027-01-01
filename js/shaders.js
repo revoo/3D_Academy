@@ -897,6 +897,7 @@ const SHOWFN = /* wgsl */`fn show(v: vec4f, z: f32) -> vec3f {
     case 7u: { return heat(v.r / P.a.y); }
     case 8u: { return vec3f(v.b); }
     case 9u: { return heat((v.r + v.g) / P.a.y); }
+    case 10u: { if (v.r <= 0) { return vec3f(0.05); } return vec3f(0.35, 0.75, 1) * (0.2 + 0.8 * exp(-0.12 * v.r)) * (0.7 + 0.3 * abs(fract(v.r * 5) * 2 - 1)); } // meters to the water, with rings
     default: { return v.rgb; }
   }
 }

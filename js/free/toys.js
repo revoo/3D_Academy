@@ -33,7 +33,7 @@ export const KINDS = {
   jelly: { name: 'Jelly', say: 'Throw it. The harder it lands, the longer it wobbles.', size: .7, h: [.5, .5, .5], look: 'wax', set: 1, soft: 'jelly', val: .35, bounce: .3, grip: .9, tints: [[.9, .12, .2], [.15, .8, .25], [.95, .55, .1]], mesh: M => M.box([1, 1, 1]) },
   sand: { name: 'Sandbox', say: 'Dig in it, walk through it, and drop something heavy.', size: 1, h: [1.56, .17, 1.56], k: [3, .34, 3], look: 'crate', set: 1, soft: 'sand', field: 1, still: 1, val: 34, tints: [WHITE], mesh: M => M.tray() },
   tub: { name: 'Tub', say: 'Fill it from the tap. Then see what floats.', size: 1, h: [.8, .3, .6], k: [1.6, .6, 1.2], look: 'paint', set: 1, hollow: 1, still: 1, tints: [[.82, .86, .88]], mesh: M => M.tub() },
-  tap: { name: 'Water tap', say: 'It pours balls that push each other. Three more steps make them look like water.', size: .5, h: [.17, .55, .3], k: 1, look: 'gunmetal', set: 1, tap: 1, val: 1, still: 1, float: 1.2, tints: [[.95, .8, .5]], mesh: M => M.spout() },
+  tap: { name: 'Water tap', say: 'It pours balls that push each other. A few drawing steps make them look like water.', size: .5, h: [.17, .55, .3], k: 1, look: 'gunmetal', set: 1, tap: 1, val: 1, still: 1, float: 1.2, tints: [[.95, .8, .5]], mesh: M => M.spout() },
   gremlin: { name: 'Gremlin', say: 'It broke something.', size: .62, h: [.4, .56, .38], look: 'paint', secret: 1, gremlin: 1, grip: .8, light: 2, tints: [[.25, .75, .12]], mesh: M => M.gremlin() },
   cloud: { name: 'Fog cloud', say: 'A ball of real fog. Drag it into the light.', size: 3, r: .5, ghost: 1 },
 };

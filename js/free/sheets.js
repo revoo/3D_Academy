@@ -5,8 +5,8 @@ import { el, esc, msf } from '../ui.js';
 import { SHOWN, COLS, ROWS, BW, BH } from '../taps.js';
 import { BY, PASSES, WORLD } from './passes.js';
 const { abs, min, max, round, hypot } = Math, W = 3.2, H = 1.8, P0 = 'u dyn samp';
-const NAMES = { maps: ['Textures', 'The images on all surfaces. They were made before the frame began.'], motion: ['Motion', 'How far each pixel moved since the last frame. Gray means it stood still.'], end: ['Finished', 'This is what you saw.'], depth: ['Distances', 'How far away each pixel is. Near is bright, far is dark.'], normal: ['Directions', 'Which way each surface faces, written down as a color.'] };
-const ORDER = ['shadow', 'spot', 'depth', 'normal', 'motion', 'ao', 'ray', 'gi', 'cam', 'light'];
+const NAMES = { maps: ['Textures', 'The images on all surfaces. They were made before the frame began.'], motion: ['Motion', 'How far each pixel moved since the last frame. Gray means it stood still.'], water: ['Water', 'The lit picture with the water on top. The balls are already one skin here.'], end: ['Finished', 'This is what you saw.'], depth: ['Distances', 'How far away each pixel is. Near is bright, far is dark.'], normal: ['Directions', 'Which way each surface faces, written down as a color.'] };
+const ORDER = ['shadow', 'spot', 'depth', 'normal', 'motion', 'ao', 'ray', 'gi', 'cam', 'light', 'water'];
 export class Sheets {
   constructor(desk) { Object.assign(this, { desk, a: desk.app, on: false, gap: 1.5, list: [], pin: null, hover: null, px: null }); }
   async open() {
