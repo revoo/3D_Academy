@@ -1,0 +1,15 @@
+// Free play: a small code editor for your own passes and for the shader gun. The lines run while you type, and A to D become sliders.
+import { el, esc } from '../ui.js';
+import { numbersIn, tabs, fmt } from './code.js';
+const LET = 'ABCD';
+export const blank = () => [0, 1, 2, 3].map(() => ['', 0, 0, 1]);
+export const knobsOf = list => { const k = blank(); for (const [L, name, v, lo, hi] of list || []) k[LET.indexOf(L)] = [name, v, lo, hi]; return k; };
+export const cleanKnobs = q => [0, 1, 2, 3].map(i => { const k = q?.[i] || []; return [String(k[0] || ''), +k[1] || 0, +k[2] || 0, k[3] === undefined ? 1 : +k[3]]; });
+// parts: one or more pieces of code of the same thing, each [key, label, rows]. s: { [key]: code, knobs, bad, ms, ex }
+export function pad(box, s, parts, { run, turn, wire, touched }) {
+  box.innerHTML = parts.map(([k, name, rows]) => `<label class="pad" data-k="${k}"><span>${esc(name)}</span><textarea spellcheck="false" autocapitalize="off" rows="${rows || 3}" aria-label="${esc(name)}"></textarea></label><div class="nums" data-n="${k}" hidden></div>`).join('') + '<div class="say" role="status"></div><div class="knobs"></div>'; const say = box.querySelector('.say'), kb = box.querySelector('.knobs'); let wait, all = () => parts.map(([k]) => s[k] || '').join('\n');
+  const tell = () => { say.className = 'say' + (s.bad?.length ? ' bad' : ''); say.textContent = s.bad?.length ? s.bad.slice(0, 2).map(b => (b.line > 0 ? `Line ${b.line}: ` : '') + b.text).join('\n') + '\nThe last working version is still running.' : s.ms && all().trim() ? `Running. Building it took ${Math.round(s.ms)} ms.` : ''; };
+  const rows = () => { const used = [...LET].filter(L => new RegExp(`\\b${L}\\b`).test(all())), key = used.join('') + (s.ex ?? ''); if (kb.dataset.key === key) return; kb.dataset.key = key; kb.innerHTML = ''; for (const L of used) { const k = s.knobs[LET.indexOf(L)], e = el(`<label data-w="${wire}:${L}"><span><code>${L}</code> ${esc(k[0] || 'Knob')}</span><output>${fmt(k[1])}</output><input type="range" min="${k[2]}" max="${k[3]}" step="${(k[3] - k[2]) / 200}" value="${k[1]}"></label>`), r = e.lastElementChild, put = () => r.style.setProperty('--at', (r.value - r.min) / (r.max - r.min || 1) * 100 + '%'); put(); r.oninput = () => { k[1] = +r.value; e.children[1].textContent = fmt(k[1]); put(); turn(); }; kb.append(e); } };
+  const go = async () => { clearTimeout(wait); const r = await run(); if (!r || r.skipped || !box.isConnected) return; s.bad = r.bad; s.ms = r.ms; tell(); };
+  for (const [k] of parts) { const ta = box.querySelector(`[data-k="${k}"] textarea`), size = () => { ta.style.height = 'auto'; ta.style.height = Math.min(300, ta.scrollHeight + 3) + 'px'; }; ta.value = s[k] || ''; size(); const typed = (ms = 450) => { s[k] = ta.value; s.ex = -1; touched?.(); clearTimeout(wait); wait = setTimeout(go, ms); }; tabs(ta, go); const nums = numbersIn(ta, box.querySelector(`[data-n="${k}"]`), () => typed(90)); ta.oninput = () => { size(); typed(); rows(); nums.show(true); }; } rows(); tell(); return { go, tell };
+}

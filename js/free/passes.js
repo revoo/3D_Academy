@@ -1,7 +1,8 @@
 // Free play: every pass of the frame, in the order in which it runs. This table drives the rack, the Passes tab, and "Weigh everything".
 import { VIEWS } from '../settings.js';
+import { CHAIN, OWNNAME } from '../renderer.js';
 export const R = (key, label, min, max, step, unit = '') => ({ type: 'range', key, label, min, max, step, unit }), T = (key, label) => ({ type: 'toggle', key, label }), P = (key, label, opts) => ({ type: 'pick', key, label, opts });
-export const GROUPS = { shadow: 'Shadows', shape: 'Shapes and depth', light: 'Main light', rays: 'Traced rays', trick: 'Screen tricks', air: 'Air and smoke', end: 'Finish', rest: 'Other' };
+export const GROUPS = { shadow: 'Shadows', shape: 'Shapes and depth', light: 'Main light', rays: 'Traced rays', trick: 'Screen tricks', air: 'Air and smoke', end: 'Finish', own: 'Your passes', rest: 'Other' };
 const need = S => S.ssao || S.ssr || S.aa === 'taa' || S.rtReflect || S.rtShadow || S.gi === 'traced';
 // names: what the timer calls it. on: does it run now? yes / no: the settings that switch it. sees: what the small screen shows. gone: what to look for when it is pulled out.
 export const PASSES = [
@@ -23,8 +24,11 @@ export const PASSES = [
   { id: 'fxaa', name: 'Edge smoothing', group: 'end', names: ['FXAA'], on: S => S.aa === 'fxaa', yes: { aa: 'fxaa' }, no: { aa: 'none' }, sees: 'tone', view: 'final', say: 'It looks for hard edges in the finished picture and blurs along them. It is cheap, and it knows nothing about the scene.', gone: 'This is the last pass, so nothing reaches the screen.', mod: 'fxaa', set: [P('aa', 'Smoothing', { none: 'None', fxaa: 'FXAA', taa: 'Temporal' })] },
   { id: 'fun', name: 'Picture effects', group: 'end', names: ['Picture effects'], on: (S, a) => S.pixel > 1 || S.steps > 1 || S.mirrors > 1 || S.outline > 0 || S.tv > 0 || S.thermal > 0 || S.hue > 0 || S.waves > 0 || !!a.r.hooks?.last, yes: { outline: 1, steps: 6 }, no: { pixel: 0, steps: 0, mirrors: 0, outline: 0, tv: 0, thermal: 0, hue: 0, waves: 0 }, sees: 'tone', view: 'final', say: 'It plays with the finished picture. It moves pixels, rounds colors, and draws lines where the distance jumps.', gone: 'This is the last pass, so nothing reaches the screen.', mod: 'remix', set: [R('outline', 'Ink outline', 0, 1, .05), R('steps', 'Color steps', 0, 16, 1), R('pixel', 'Pixel size', 0, 40, 1), R('mirrors', 'Mirrors', 0, 16, 1), R('tv', 'Old TV', 0, 2, .05), R('thermal', 'Heat camera', 0, 1, .05), R('hue', 'Color shift', 0, 1, .01), R('waves', 'Waves', 0, 4, .05)] },
 ];
+PASSES.splice(PASSES.findIndex(p => p.id === 'main') + 1, 0, { id: 'cams', name: 'Toy cameras', group: 'rest', names: ['Toy cameras'], on: (S, a) => !!a.ui.desk?.eyes.used().length, yes: {}, no: {}, fixed: 'It runs while a screen shows a camera. Put down a camera and a screen from the shelf.', noyank: true, sees: 'cam', view: 'final', say: 'It draws the whole arena again from where your camera stands: objects, lamps, and shadows. Games that show a mirror, a map, or a second player pay the same price.', mod: 'main', set: [R('camEvery', 'Draw every ... frames', 1, 12, 1), T('camFull', 'With all effects')], hide: (S, a) => !a.ui.desk?.toys.list.some(t => t.K.eye || t.K.tv) });
+for (const id of ['own1', 'own2', 'own3', 'own4']) PASSES.push({ id, name: OWNNAME(id), group: 'own', own: true, names: [OWNNAME(id)], on: (S, a) => !!a.r.own[id]?.on && S.order.includes(id), yes: {}, no: {}, sees: id, view: 'final', say: 'You wrote this pass. It gets the picture, changes every pixel, and hands it on.', gone: 'This pass hands on the whole picture. Without it, the next one gets a black one.', mod: 'remix', set: [], hide: S => !S.order.includes(id) });
+export const movable = p => CHAIN.includes(p.id) || !!p.own;
 export const BY = Object.fromEntries(PASSES.map(p => [p.id, p])), GROUPOF = {}; for (const p of PASSES) for (const n of p.names) GROUPOF[n] = p.group;
-export const groupOf = n => GROUPOF[n] || (/shadow/i.test(n) ? 'shadow' : /ray|light/i.test(n) ? 'rays' : /Particles|Smoke|Fog/.test(n) ? 'air' : 'rest');
+export const groupOf = n => GROUPOF[n] || (/^Copy/.test(n) ? 'end' : /shadow/i.test(n) ? 'shadow' : /ray|light/i.test(n) ? 'rays' : /Particles|Smoke|Fog/.test(n) ? 'air' : 'rest');
 export const yankOf = p => p.yank || p.names, pulled = (p, S) => yankOf(p).some(n => S.yank.includes(n));
 export const viewName = v => VIEWS[v];
 // a canvas cannot read colors that change with light and dark mode, so an invisible element looks them up

@@ -12,7 +12,7 @@ mat('concrete', 0, 1, 1, 0); mat('blocks', 1, 1, 1, 0); mat('crate', 2, 1, 1, 0)
 mat('paint', 5, 1, .55, 0, .2); mat('stripes', 6, 1, 1, 0); mat('rubber', 7, 1, 1, 0); mat('gunmetal', 5, 1, .3, 1, .1); mat('mirror', 5, 1, .02, 1, 0); mat('glow', 5, 1, 1, 0, 0, 5); mat('robot shell', 5, 1, .36, 0, .1); mat('bronze', 5, 1, .3, 1, .1); mat('hole', 7, 1, 1, 0, 0); mat('screen', 8, 1, .6, 0, 0, .9);
 for (let i = 0; i < 5; i++) { mat('plastic ball ' + i, 5, 1, .05 + i * .22, 0, 0); mat('metal ball ' + i, 5, 1, .05 + i * .22, 1, 0); }
 
-mat('yours', 9, 1, .8, 0, 0); mat('wax', 5, 1, .45, 0, .1, 0, .09); mat('jade', 5, 1, .2, 0, 0, 0, .07); mat('leaf', 5, 1, .6, 0, 0, 0, .05); mat('tube glass', 5, 1, 1, 0, 0, 3);
+mat('yours', 9, 1, .8, 0, 0); mat('wax', 5, 1, .45, 0, .1, 0, .09); mat('jade', 5, 1, .2, 0, 0, 0, .07); mat('leaf', 5, 1, .6, 0, 0, 0, .05); mat('tube glass', 5, 1, 1, 0, 0, 3); for (let i = 1; i < 5; i++) mat('screen ' + i, 15 + i, 1, .3, 0, 0, 12); // pictures from the toy cameras. Number 4 is noise
 export class Scene {
   constructor() {
     this.M = new Meshes(); this.items = []; this.solid = []; this.inst = new Float32Array(CAP * INST); this.instU = new Uint32Array(this.inst.buffer);
@@ -89,12 +89,13 @@ export class Scene {
     }
     this.me = this.item('you', bot, 'robot shell', m4.id(), { flags: 2, tint: [.85, .12, .08], group: 'you', on: false });
     this.gunW = ['metal', 'grip'].map((k, i) => this.item('rifle ' + k, M.gun(k), i ? 'rubber' : 'gunmetal', m4.id(), { flags: 1, tint: i ? [.42, .42, .44] : [.5, .51, .54], shadow: false, group: 'weapon' }));
-    this.gun3 = ['metal', 'grip'].map((k, i) => this.item('rifle ' + k, M.gun(k), i ? 'rubber' : 'gunmetal', m4.id(), { tint: i ? [.42, .42, .44] : [.5, .51, .54], group: 'you', on: false }));
+    this.gun3 = ['metal', 'grip'].map((k, i) => this.item('rifle ' + k, M.gun(k), i ? 'rubber' : 'gunmetal', m4.id(), { tint: i ? [.42, .42, .44] : [.5, .51, .54], group: 'you', on: false })); for (const it of [this.me, ...this.gun3]) it.body = true; // cameras in free play see you from outside
     this.holes = Array.from({ length: 80 }, () => this.item('bullet hole', M.disc(1), 'hole', m4.id(), { tint: [.12, .11, .1], shadow: false, group: 'decal', on: false })); this.holeN = 0; this.blobs = Array.from({ length: 40 }, () => this.item('spot shadow', M.disc(1), 'hole', m4.id(), { tint: [.16, .16, .17], shadow: false, group: 'decal', on: false }));
     this.orbs = Array.from({ length: 1024 }, (_, i) => { const h = (i * .381966) % 1, c = [0, .667, .333].map(o => clamp(Math.abs(((h + o) % 1) * 6 - 3) - 1, 0, 1) * .85 + .15); return { it: this.item('light orb', M.sphere(2), 'glow', m4.id(), { tint: c, shadow: false, group: 'orbs', on: false }), c, x: R(), z: R(), s: .3 + R() * .7, y: .5 + R() * 2 }; });
     this.door = this.item('sliding door', M.box([.12, 3, 3.4]), 'gunmetal', m4.move(-19.6, 1.5, 19.3), { tint: [.55, .56, .6], group: 'door' }); this.doorBox = { lo: [0, 0, 0], hi: [0, 0, 0] }; this.solid.push(this.doorBox); this.doorAt = 1;
     this.bulb = this.item('lamp', M.sphere(1), 'glow', m4.id(), { tint: [1, .75, .45], shadow: false, on: false, group: 'lamp' }); this.tube = this.item('tube light', M.pillar(1, 1), 'tube glass', m4.id(), { tint: [1, .86, .7], shadow: false, on: false, group: 'lamp' });
     this.world = this.items.length;
+    for (const k of ['wheel', 'nozzle', 'pad', 'toycam', 'tv', 'rod']) M[k](); // free play: parts for machines
     this.toyAt = this.items.length; for (let i = 0; i < TOYS; i++) this.item('toy', M.box([1, 1, 1]), 'paint', m4.id(), { group: 'toy', on: false }); // free play: spare objects, switched on when you spawn something
   }
   slotBase(slot, half) { return BONE0 + (half * SLOTS + slot) * JN; }

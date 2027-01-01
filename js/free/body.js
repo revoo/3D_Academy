@@ -1,6 +1,7 @@
 // Free play: the physics. Every toy is a box or a ball. In each small step it falls, gets pushed out of whatever it touches, and its
 // speed is whatever distance it really moved. That is called position-based dynamics, and it stacks boxes without exploding.
 import { v3 } from '../math.js';
+import { solve, drive } from './joints.js';
 const { add, sub, mul, mad, dot, cross, len } = v3, { abs, min, max, hypot, sqrt } = Math;
 export const quat = {
   mul: (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]],
@@ -71,16 +72,20 @@ export function meetWall(a, s, grip = .6) { // s: a wall or crate of the level, 
   if (!pts.length) pts.push([add(c, d.map((x, k) => max(-h[k], min(h[k], x)))), best]); press(a, null, n, pts, g);
 }
 function ground(a) { if (a.r) { if (a.p[1] < a.r) contact(a, null, [a.p[0], a.p[1] - a.r, a.p[2]], [0, 1, 0], a.r - a.p[1], null, a.grip); return; } if (a.p[1] > a.reach) return; const pts = []; for (const l of CORNERS(a)) { const p = add(a.p, a.out(l)); if (p[1] < 0) pts.push([p, -p[1]]); } if (pts.length) press(a, null, [0, 1, 0], pts, a.grip); }
-export function simulate(bodies, walls, dt, { gravity = 9.8, people = [], steps = 4 } = {}) {
-  if (!(dt > 0)) return; dt = min(dt, 1 / 20); const h = STEP = dt / steps, live = bodies.filter(b => !b.still), pairs = [], near = new Map(); if (!live.length && !people.length) return;
+export function simulate(bodies, walls, dt, { gravity = 9.8, people = [], steps = 4, joints = [] } = {}) {
+  if (!(dt > 0)) return; dt = min(dt, 1 / 20); for (const { a, b, speed } of joints) { if (speed) { a.quiet = 0; if (b) b.quiet = 0; } if (b && a.asleep !== b.asleep) { const q = a.asleep ? b : a; if (!q.frozen && len(q.v) + len(q.w) * q.reach > .12) (a.asleep ? a : b).wake(); } }
+  for (const b of bodies) b.mates = null; for (const j of joints) if (j.b && j.type !== 'rope') { (j.a.mates ||= new Set()).add(j.b); (j.b.mates ||= new Set()).add(j.a); }
+  const h = STEP = dt / steps, live = bodies.filter(b => !b.still), pairs = [], near = new Map(); if (!live.length && !people.length) return;
   const around = b => { const R = b.reach + len(b.v) * dt + .1; return walls.filter(s => s.hi[1] > .01 && b.p[0] > s.lo[0] - R && b.p[0] < s.hi[0] + R && b.p[1] > s.lo[1] - R && b.p[1] < s.hi[1] + R && b.p[2] > s.lo[2] - R && b.p[2] < s.hi[2] + R); }; for (const b of live) near.set(b, around(b));
-  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) { const a = bodies[i], b = bodies[j]; if (a.still && b.still) continue; const R = a.reach + b.reach + .1 + (len(a.v) + len(b.v)) * dt; if (abs(a.p[0] - b.p[0]) < R && abs(a.p[1] - b.p[1]) < R && abs(a.p[2] - b.p[2]) < R) { pairs.push([a, b]); const go = o => len(o.v) + len(o.w) * o.reach; if (a.asleep && !a.frozen && !b.still && go(b) > .5) { a.wake(); live.push(a); near.set(a, around(a)); } else if (b.asleep && !b.frozen && !a.still && go(a) > .5) { b.wake(); live.push(b); near.set(b, around(b)); } } }
+  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) { const a = bodies[i], b = bodies[j]; if (a.still && b.still || a.mates?.has(b)) continue; const R = a.reach + b.reach + .1 + (len(a.v) + len(b.v)) * dt; if (abs(a.p[0] - b.p[0]) < R && abs(a.p[1] - b.p[1]) < R && abs(a.p[2] - b.p[2]) < R) { pairs.push([a, b]); const go = o => len(o.v) + len(o.w) * o.reach; if (a.asleep && !a.frozen && !b.still && go(b) > .5) { a.wake(); live.push(a); near.set(a, around(a)); } else if (b.asleep && !b.frozen && !a.still && go(a) > .5) { b.wake(); live.push(b); near.set(b, around(b)); } } }
   pairs.sort((x, y) => min(x[0].p[1], x[1].p[1]) - min(y[0].p[1], y[1].p[1])); // from the bottom of a stack to its top
   for (let s = 0; s < steps; s++) { TOUCH = [];
     for (const b of bodies) { b.p0 = b.p; b.R0 = b.R; b.q0 = b.q; b.touch = 0; if (b.still) continue; if (!b.held) b.v = [b.v[0], b.v[1] - gravity * h, b.v[2]]; b.p = mad(b.p, b.v, h); const q = quat.mul([...mul(b.w, h), 0], b.q); b.q = quat.norm(b.q.map((x, i) => x + q[i] * .5)); b.R = quat.axes(b.q); }
     for (const [a, b] of pairs) meet(a, b); for (const b of live) { for (const w of near.get(b)) meetWall(b, w); ground(b); }
     for (const m of people) for (const b of bodies) { if (b.frozen) continue; const y = max(m.p[1] + m.r, min(m.p[1] + 1.7 - m.r, b.p[1])), d = sub(b.p, [m.p[0], y, m.p[2]]); if (len(d) > b.reach + m.r) continue; const l = b.into(sub([m.p[0], y, m.p[2]], b.p)), c = b.r ? null : ballBox(l, b.h, m.r), n = b.r ? mul(d, 1 / (len(d) || 1)) : c && mul(b.out(c.n), -1), deep = b.r ? b.r + m.r - len(d) : c?.deep; if (n && deep > 0) { b.wake(); contact(b, null, b.r ? mad(b.p, n, -b.r) : add(b.p, b.out(c.at)), [n[0], n[1] * .2, n[2]], min(deep, .05), null, .2); } }
+    for (let i = 0; i < 6; i++) for (let k = 0; k < joints.length; k++) solve(joints[i % 2 ? joints.length - 1 - k : k], h); // back and forth, so a pull travels along a chain
     for (const b of live) { if (b.still) continue; const v0 = b.v; b.v = mul(sub(b.p, b.p0), 1 / h); let q = quat.mul(b.q, [-b.q0[0], -b.q0[1], -b.q0[2], b.q0[3]]); if (q[3] < 0) q = q.map(x => -x); b.w = mul(q.slice(0, 3), 2 / h); }
+    for (const j of joints) drive(j, h);
     for (const t of TOUCH) { settle(t); const [a, b] = t; if (b && a.asleep !== b.asleep) { const q = a.asleep ? b : a, z = a.asleep ? a : b; if (!z.frozen && !q.frozen && len(q.v) + len(q.w) * .3 > .13) z.wake(); } }
   }
   for (const b of live) { const calm = b.touch > .3 && len(b.v) < .3 && len(b.w) < .5, k = b.touch > .3 ? calm ? 4 : b.r ? .5 : .3 : .05; b.v = mul(b.v, Math.exp(-dt * k)); b.w = mul(b.w, Math.exp(-dt * (b.r && !calm ? .6 : k))); const V = len(b.v); if (V > 40) b.v = mul(b.v, 40 / V); if (!b.held && b.touch > .3 && V < .16 && len(b.w) < .3) b.quiet += dt; else b.quiet = 0; if (b.asleep) { b.v = [0, 0, 0]; b.w = [0, 0, 0]; } if (b.p[1] < -5 || !b.p.every(Number.isFinite)) { b.p = [0, 3, 6]; b.v = [0, 0, 0]; b.w = [0, 0, 0]; b.q = [0, 0, 0, 1]; b.R = quat.axes(b.q); } }

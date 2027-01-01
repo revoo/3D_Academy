@@ -129,8 +129,17 @@ The whole engine on a workbench. It has its own look and takes over the window. 
 | `js/free/air.js` | The fog pass, stage by stage |
 | `js/free/numbers.js` | The timeline, a receipt for every change, and the scale |
 | `js/free/extras.js` | Ready-made scenes and dares |
+| `js/free/ownpass.js`, `js/free/pad.js` | Passes you write yourself, the order of the frame, and the small code editor they share with the shader gun |
+| `js/free/joints.js`, `js/free/one.js` | Ropes, springs, glue, hinges, and motors, and the small panel of the toy you picked |
+| `js/free/eyes.js` | Toy cameras and the screens that show their pictures |
+| `js/free/shots.js` | The shader gun: eight cartridges, each for single objects |
+| `js/free/links.js` | Wires: what can drive, what can be driven, and the cables on the screen |
+| `js/free/tape.js` | The last ten seconds, and the race between before and now on the same motion |
+| `js/free/sheets.js` | The exploded frame: every pass as a sheet in the arena |
 
-If you change a shader line that a hook replaces, also change its pattern in `HOOKPOINTS`. Check: `node test/free.cjs toys|passes|hooks|air|numbers|scenes|dares|look`.
+The last passes run in the order of the setting `order`. An empty list means the usual order, `CHAIN` in `js/renderer.js`.
+
+If you change a shader line that a hook replaces, also change its pattern in `HOOKPOINTS`. Check: `node test/free.cjs toys|passes|hooks|air|numbers|scenes|dares|own|machines|gun|wires|tape|sheets|look`.
 
 ### Shaders from zero (Part 6)
 

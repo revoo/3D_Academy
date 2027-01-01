@@ -32,6 +32,7 @@ struct Frame {
   tw: array<vec4f, 16>, // numbers you can drag while "the hood" is open
   knob: array<vec4f, 14>, // free play: four knobs for every hook
   air: array<vec4f, 10>,  // free play: step spacing, height falloff, wisps, wisp size / clouds, wind, lamps in the air / one ball (x, y, z, radius) per cloud
+  shot: array<vec4f, 8>,  // free play: four knobs for every cartridge of the shader gun
 };
 struct Instance { model: mat4x4f, prev: mat4x4f, tint: vec4f, info: vec4u }; // info: material, flags, bones, previous bones
 struct Light { pos: vec4f, color: vec4f };   // pos.w = radius
@@ -1010,6 +1011,24 @@ fn tex(uv: vec2f, k: u32) -> Tex {
   textureStore(colorOut, id.xy, id.z, vec4f(pow(clamp(t.c, vec3f(0), vec3f(1)), vec3f(1.15)), 1)); textureStore(normalOut, id.xy, id.z, vec4f(n * 0.5 + 0.5, 1)); textureStore(ormOut, id.xy, id.z, vec4f(cav, t.r, t.m, 1));
 }
 `;
+SRC.glowadd = /* wgsl */`// Free play: lays the glow over the picture as a step of its own, for when the tone curve does not come right after it.
+@group(1) @binding(0) var layer: texture_2d<f32>;
+@fragment fn fs(i: FS) -> @location(0) vec4f { return vec4f(textureSampleLevel(layer, samp, i.uv, 0).rgb * P.a.x, 0); }
+`;
+SRC.sheet = /* wgsl */`// Free play: the pictures of all stages as big sheets that stand in the arena. P.a: place in the atlas, P.b: opacity, kind, crosshair
+@group(1) @binding(0) var atlas: texture_2d<f32>;
+struct SheetOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) k: u32) -> SheetOut {
+  let q = array<vec2f, 6>(vec2f(0, 0), vec2f(1, 0), vec2f(0, 1), vec2f(0, 1), vec2f(1, 0), vec2f(1, 1))[k];
+  if (P.b.y > 1.5) { return SheetOut(vec4f(q * 2 - 1, 0, 1), q); } return SheetOut(P.vp * vec4f(q.x - 0.5, 0.5 - q.y, 0, 1), q);
+}
+@fragment fn fs(i: SheetOut) -> @location(0) vec4f {
+  if (P.b.y > 1.5) { return vec4f(0.02, 0.025, 0.024, 1) * P.b.x; }
+  let half = 0.5 / vec2f(textureDimensions(atlas)); let c = textureSampleLevel(atlas, samp, clamp(P.a.xy + i.uv * P.a.zw, P.a.xy + half, P.a.xy + P.a.zw - half), 0).rgb;
+  let e = min(i.uv, 1 - i.uv) * vec2f(1.7778, 1); let rim = step(min(e.x, e.y), 0.008); let edge = select(vec3f(0.55), vec3f(1, 0.54, 0.24), P.b.y > 0.5);
+  return vec4f(mix(c, edge, rim), 1) * P.b.x;
+}
+`;
 export const ORIGINAL = { ...SRC };
 
 // Which modules make up each program.
@@ -1021,7 +1040,7 @@ export const PROGRAMS = {
 };
 // Post passes see only the structs from "common" plus their own bindings.
 export const TRACED = ['raytrace', 'gi', 'bake', 'probe'];
-export const POST = [...TRACED, 'settle', 'smoothlight', 'fog', 'gpucull', 'pyramid', 'fill', 'ssao', 'ssaoblur', 'ssr', 'particles', 'upsample', 'taa', 'bloom', 'tonemap', 'fxaa', 'remix', 'show', 'showDepth', 'showShadow', 'present', 'lines', 'occlusion', 'reduce'];
+export const POST = [...TRACED, 'settle', 'smoothlight', 'fog', 'gpucull', 'pyramid', 'fill', 'ssao', 'ssaoblur', 'ssr', 'particles', 'upsample', 'taa', 'bloom', 'tonemap', 'fxaa', 'remix', 'show', 'showDepth', 'showShadow', 'present', 'lines', 'occlusion', 'reduce', 'glowadd', 'sheet'];
 const stripBindings = s => s.split('\n').filter(l => !l.startsWith('@group')).join('\n');
 // Free play: places in the shaders where the learner can plug in a few lines of code. `at` finds the line, `put` wraps it in a call.
 // `pre` and `post` surround the learner's lines, so they can use simple names such as color and place.
@@ -1051,18 +1070,57 @@ fn gray(c: vec3f) -> f32 { return dot(c, vec3f(0.299, 0.587, 0.114)); }
 `;
 const hookFn = k => { const h = HOOKPOINTS[k]; return `fn ${h.fn}(${h.args}) -> ${h.out} { if (!HOOKED) { return ${h.in}; } ${K(h.n).replace('F.camPos.w', h.time || 'F.camPos.w')}${h.pre}\n${HOOKS[k]}\n${h.post} }\n`; };
 export const hookFits = k => { const h = HOOKPOINTS[k]; h.at.lastIndex = 0; return h.at.test(SRC[h.mod]); }; // false if someone edited that line away
+// ---------- free play: your own passes ----------
+export const OWN = {}; // own1 to own4 -> the learner's lines
+const OWNKIT = `@group(1) @binding(0) var inPicture: texture_2d<f32>;
+@group(1) @binding(1) var inBefore: texture_2d<f32>;
+@group(1) @binding(2) var inDepth: texture_depth_2d;
+@group(1) @binding(3) var inNormal: texture_2d<f32>;
+@group(1) @binding(4) var inMotion: texture_2d<f32>;
+@group(1) @binding(5) var inGlow: texture_2d<f32>;
+@group(1) @binding(6) var inFog: texture_2d<f32>;
+@group(1) @binding(7) var inCorners: texture_2d<f32>;
+fn picture(uv: vec2f) -> vec3f { return textureSampleLevel(inPicture, samp, uv, 0).rgb; }
+fn before(uv: vec2f) -> vec3f { return textureSampleLevel(inBefore, samp, uv, 0).rgb; }
+fn rawDepth(uv: vec2f) -> f32 { return textureLoad(inDepth, vec2i(clamp(uv, vec2f(0), vec2f(0.9999)) * vec2f(textureDimensions(inDepth))), 0); }
+fn far(uv: vec2f) -> f32 { return viewDepth(rawDepth(uv)); }
+fn place(uv: vec2f) -> vec3f { return worldAt(uv, rawDepth(uv)); }
+fn normal(uv: vec2f) -> vec3f { return readNormal(textureLoad(inNormal, vec2i(clamp(uv, vec2f(0), vec2f(0.9999)) * vec2f(textureDimensions(inNormal))), 0)); }
+fn moved(uv: vec2f) -> vec2f { return textureSampleLevel(inMotion, samp, uv, 0).rg; }
+fn glow(uv: vec2f) -> vec3f { return textureSampleLevel(inGlow, samp, uv, 0).rgb; }
+fn fog(uv: vec2f) -> vec4f { return textureSampleLevel(inFog, samp, uv, 0); }
+fn corners(uv: vec2f) -> f32 { return textureSampleLevel(inCorners, samp, uv, 0).r; }
+fn eye() -> vec3f { return F.camPos.xyz; }
+@fragment fn fs(i: FS) -> @location(0) vec4f { return vec4f(clamp(ownPass(i.uv), vec3f(0), vec3f(1000)), 1); }
+`;
+const ownFn = code => `fn ownPass(uv: vec2f) -> vec3f { var color = picture(uv); let A = P.b.x; let B = P.b.y; let C = P.b.z; let D = P.b.w; let time = F.camPos.w; let pixel = 1 / F.outSize.xy; let wide = F.outSize.x / F.outSize.y;\n${code}\nreturn color; }\n`;
+// ---------- free play: cartridges of the shader gun. An object carries a number in its flags, and the number picks the lines ----------
+export const SHOTS = {}; // 1 to 8 -> { shape, skin }, the learner's lines
+export const INNER = { screens: false };
+const SHAPE = /\(I\.(model|prev) \* (p|q)\)\.xyz, (F\.fun\.\w)\)/g, SKIN = /(s\.through = m\.b\.z; s\.glow = [^;]+;)/, SCREEN = /(s\.albedo = mix\(vec3f\(0\.6\)[^;]+;)/;
+const sK = n => `let A = F.shot[${n - 1}].x; let B = F.shot[${n - 1}].y; let C = F.shot[${n - 1}].z; let D = F.shot[${n - 1}].w; `, shotsWith = k => Object.keys(SHOTS).filter(n => SHOTS[n][k]?.trim());
+export const innerKeys = mod => mod === 'vertex' ? shotsWith('shape') : mod === 'material' ? shotsWith('skin') : [];
+const SIZE = 'let size = vec3f(length(I.model[0].xyz), length(I.model[1].xyz), length(I.model[2].xyz));';
+function inner(mod, text) { // returns the changed module and the extra parts behind it
+  const parts = [], ns = innerKeys(mod); if (mod === 'material' && INNER.screens) { text = text.replace(SCREEN, '$1 let sx = dpdx(i.uv); let sy = dpdy(i.uv); if (m.a.x > 15.5) { s.albedo = screenPicture(i.uv, u32(m.a.x) - 16u, sx, sy) * i.col.rgb; }'); parts.push(['screens', `@group(2) @binding(14) var screenMap: texture_2d_array<f32>;\nfn screenPicture(uv: vec2f, n: u32, sx: vec2f, sy: vec2f) -> vec3f { if (n == 3u) { let q = floor(uv * vec2f(160, 90)); return vec3f(0.01 + 0.05 * fract(sin(dot(q, vec2f(12.9898, 78.233)) + floor(F.camPos.w * 20)) * 43758.5453)); } return textureSampleGrad(screenMap, linearSampler, uv, n, sx, sy).rgb * 0.085; }\n`]); }
+  if (!ns.length) return [text, parts];
+  if (mod === 'vertex') { text = text.replace(SHAPE, '(I.$1 * hookShape($2, $3, I)).xyz, $3)'); for (const n of ns) parts.push([`shot:${n}:shape`, `fn shape${n}(place0: vec3f, time: f32, middle: vec3f) -> vec3f { var place = place0; ${sK(n)}\n${SHOTS[n].shape}\nreturn place; }\n`]); parts.push(['shots', `fn hookShape(p: vec4f, now: f32, I: Instance) -> vec4f { let n = (I.info.y >> 8u) & 15u; if (n == 0u || !HOOKED) { return p; } ${SIZE} var q = p.xyz * size; switch n { ${ns.map(n => `case ${n}u: { q = shape${n}(q, now, I.model[3].xyz); }`).join(' ')} default: {} } return vec4f(q / size, 1); }\n`]); }
+  else { text = text.replace(SKIN, '$1 s.world = i.world; s = hookSkin(s, i.uv, I);'); for (const n of ns) parts.push([`shot:${n}:skin`, `fn skin${n}(s0: Surface, uv: vec2f, place: vec3f, time: f32) -> Surface { var s = s0; var color = s.albedo; var rough = s.rough; var metal = s.metal; var glow = s.glow; var normal = s.normal; let world = s.world; ${sK(n)}\n${SHOTS[n].skin}\ns.albedo = color; s.rough = clamp(rough, 0.02, 1); s.metal = metal; s.glow = glow; s.normal = normalize(normal); return s; }\n`]); parts.push(['shots', `fn hookSkin(s: Surface, uv: vec2f, I: Instance) -> Surface { let n = (I.info.y >> 8u) & 15u; if (n == 0u || !HOOKED) { return s; } ${SIZE} let d = s.world - I.model[3].xyz; let place = vec3f(dot(d, I.model[0].xyz), dot(d, I.model[1].xyz), dot(d, I.model[2].xyz)) / size; switch n { ${ns.map(n => `case ${n}u: { return skin${n}(s, uv, place, F.camPos.w); }`).join(' ')} default: { return s; } } }\n`]); }
+  return [text, parts];
+}
 export function compose(name, nonce = 0) { // returns {code, map: [{module, start}]} so error lines can be traced back to a module
-  const parts = [], active = Object.keys(HOOKS); let kit = false;
-  const add = (m, text) => { const mine = active.filter(k => HOOKPOINTS[k].mod === m); for (const k of mine) text = text.replace(HOOKPOINTS[k].at, HOOKPOINTS[k].put); parts.push([m, text]); if (mine.length && !kit) { kit = true; parts.push(['kit', KIT]); } for (const k of mine) parts.push(['hook:' + k, hookFn(k)]); };
+  const parts = [], active = Object.keys(HOOKS); let kit = false; const needKit = () => { if (!kit) { kit = true; parts.push(['kit', KIT]); } };
+  const add = (m, text) => { const mine = active.filter(k => HOOKPOINTS[k].mod === m); for (const k of mine) text = text.replace(HOOKPOINTS[k].at, HOOKPOINTS[k].put); const [t, more] = inner(m, text); parts.push([m, t]); if (mine.length || innerKeys(m).length) needKit(); for (const k of mine) parts.push(['hook:' + k, hookFn(k)]); parts.push(...more); };
   if (PROGRAMS[name]) for (const m of PROGRAMS[name]) add(m, SRC[m]);
   else if (name === 'cluster') { add('common', stripBindings(SRC.common).replace(/fn (viewDepth|worldAt)/g, 'fn _$1')); add('cluster', SRC.cluster); }
   else if (name === 'compress') add('compress', SRC.compress);
   else if (name === 'mip') { add('full', SRC.full); add('mip', SRC.mip); }
   else if (name === 'texgen') add('texgen', SRC.texgen);
+  else if (OWN[name] !== undefined) { add('common', stripBindings(SRC.common)); add('postcommon', SRC.postcommon); add('full', SRC.full); parts.push(['ownkit', OWNKIT]); needKit(); parts.push(['own:' + name, ownFn(OWN[name])]); }
   else {
     add('common', stripBindings(SRC.common)); add('postcommon', SRC.postcommon);
     if (name === 'ssr' || TRACED.includes(name)) add('sky', SRC.sky); if (TRACED.includes(name)) add('tracer', SRC.tracer);
-    if (!['particles', 'lines', 'occlusion', 'reduce', 'gpucull', ...TRACED].includes(name)) add('full', SRC.full);
+    if (!['particles', 'lines', 'occlusion', 'reduce', 'gpucull', 'sheet', ...TRACED].includes(name)) add('full', SRC.full);
     add(name, SRC[name]);
   }
   let line = 1; const map = []; let code = '';
