@@ -136,10 +136,18 @@ The whole engine on a workbench. It has its own look and takes over the window. 
 | `js/free/links.js` | Wires: what can drive, what can be driven, and the cables on the screen |
 | `js/free/tape.js` | The last ten seconds, and the race between before and now on the same motion |
 | `js/free/sheets.js` | The exploded frame: every pass as a sheet in the arena |
+| `js/free/slow.js` | One frame in slow motion. It uses `view.limit`, which may be a fraction, so a step can be half done |
+| `js/free/lens.js` | Lenses: the arena drawn once more with other settings, but only inside a ring |
+| `js/free/asks.js` | Ask a pixel: every question of one pixel as lines in the arena |
+| `js/free/memory.js` | The memory room: everything the card keeps, as towers with the right size |
+| `js/free/gremlin.js`, `js/free/tuner.js` | The two games: find the damage, and beat the robot that makes things fast |
+| `js/free/soft.js` | Cloth, jelly, and sand. Their meshes are written anew in every frame, into places that `js/scene.js` keeps free in the vertex buffer |
+| `js/free/water.js` | Water: the physics of the balls, and the passes that turn them into a surface (`SRC.water` in `js/shaders.js`) |
+| `js/free/borrow.js` | An estimate of this frame on another machine, made from two measured speeds and guessed shares |
 
 The last passes run in the order of the setting `order`. An empty list means the usual order, `CHAIN` in `js/renderer.js`.
 
-If you change a shader line that a hook replaces, also change its pattern in `HOOKPOINTS`. Check: `node test/free.cjs toys|passes|hooks|air|numbers|scenes|dares|own|machines|gun|wires|tape|sheets|look`.
+If you change a shader line that a hook replaces, also change its pattern in `HOOKPOINTS`. Check: `node test/free.cjs toys|passes|hooks|air|numbers|scenes|dares|own|machines|gun|wires|tape|sheets|slow|lens|ask|memory|gremlin|tuner|soft|water|borrow|look`.
 
 ### Shaders from zero (Part 6)
 

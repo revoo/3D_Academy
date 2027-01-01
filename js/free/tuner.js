@@ -5,7 +5,7 @@ const { max, min, round } = Math, mid = t => { const s = [...t].sort((a, b) => a
 const frames = (a, n) => new Promise(r => { const k = a.r.frame + n, f = () => a.r.frame >= k || a.stop ? r() : requestAnimationFrame(f); f(); });
 const need = S => S.ssao || S.ssr || S.aa === 'taa' || S.rtReflect || S.rtShadow || S.gi === 'traced';
 // each knob gives its next step, or nothing if it cannot go further
-const KNOBS = [
+export const KNOBS = [
   { id: 'fogHalf', say: 'March the fog at half size', why: 'Fog is blurry, so nobody misses the other pixels.', go: S => S.fog > 0 && !S.fogHalf && { fogHalf: true } },
   { id: 'fogSteps', say: n => `Take only ${n.fogSteps} steps through the fog`, why: 'Small random shifts hide the gaps between the steps.', go: S => S.fog > 0 && S.fogSteps > 12 && { fogSteps: max(8, round(S.fogSteps / 2)) } },
   { id: 'aoHalf', say: 'Look for corners at half size', why: 'The blur afterward needs no sharp picture.', go: S => S.ssao && !S.aoHalf && { aoHalf: true } },

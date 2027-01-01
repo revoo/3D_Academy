@@ -1,11 +1,12 @@
 // Free play: the measuring. A timeline of every frame, a receipt for every change, and a scale that weighs each effect on its own.
 import { el, esc, num, msf } from '../ui.js';
 import { GROUPS, groupOf, PASSES, inks } from './passes.js';
+import { Borrow } from './borrow.js';
 const { max, min, round, abs } = Math, mid = t => { const s = [...t].sort((a, b) => a - b); return s.length ? s.length % 2 ? s[s.length >> 1] : (s[s.length / 2] + s[s.length / 2 - 1]) / 2 : undefined; };
 const GK = Object.keys(GROUPS), frames = (a, n) => new Promise(r => { let k = a.r.frame + n; const f = () => a.r.frame >= k || a.stop ? r() : requestAnimationFrame(f); f(); });
 export class Numbers {
-  constructor(desk) { Object.assign(this, { desk, a: desk.app, ring: [], marks: [], slips: [], open: null, n: 0 }); this.lis = (v, tot, now) => { if (v === (this.a.show === 'off' ? 'A' : 'B')) this.take(tot, now || {}); }; }
-  start() { this.a.r.timer.listeners.push(this.lis); } stop() { const t = this.a.r.timer; t.listeners = t.listeners.filter(f => f !== this.lis); this.open = null; }
+  constructor(desk) { this.borrow = new Borrow(desk); Object.assign(this, { desk, a: desk.app, ring: [], marks: [], slips: [], open: null, n: 0 }); this.lis = (v, tot, now) => { if (v === (this.a.show === 'off' ? 'A' : 'B')) this.take(tot, now || {}); }; }
+  start() { this.a.r.timer.listeners.push(this.lis); } stop() { const t = this.a.r.timer; t.listeners = t.listeners.filter(f => f !== this.lis); this.open = null; this.borrow.stop(); }
   take(tot, now) { if (this.desk.slow.on) return; const g = {}; for (const k in now) if (!now[k].debug) { const q = groupOf(k); g[q] = (g[q] || 0) + now[k].ms; } this.ring.push({ n: ++this.n, tot, g }); if (this.ring.length > 300) this.ring.shift(); const o = this.open; if (o && !this.weighing) { o.got++; if (o.got > 5) o.after.push(tot); if (o.got >= 45 || o.got > 14 && performance.now() - o.at > 1600) this.close(); } }
   now(n = 24) { return mid(this.ring.slice(-n).map(s => s.tot)); }
   // ---------- receipts ----------
@@ -28,9 +29,9 @@ export class Numbers {
   // ---------- the tab ----------
   build(x) {
     x.innerHTML = `<h3>Every frame, by kind of work</h3><canvas class="line" role="img" aria-label="GPU time of the last frames, stacked by kind of work"></canvas><p class="tip" role="status">Point at the graph to read one frame. The dashed line is your limit.</p><div class="legend">${GK.map(k => `<span data-g="${k}"><i style="background:var(--g-${k})"></i>${GROUPS[k]}</span>`).join('')}</div>
-      <h3>What does each effect cost, and does anyone notice?</h3><p>This switches off one thing at a time, measures the time saved, and compares the pictures. Time stands still meanwhile, so do not move.</p><button class="act" data-weigh>Weigh everything</button><div class="weigh"></div>
+      <h3>What does each effect cost, and does anyone notice?</h3><p>This switches off one thing at a time, measures the time saved, and compares the pictures. Time stands still meanwhile, so do not move.</p><button class="act" data-weigh>Weigh everything</button><div class="weigh"></div><div data-borrow></div>
       <h3>Receipts</h3><p>Every change you make is timed before and after.</p><ul class="slips"></ul><h3>Counters</h3><dl class="counts"></dl><details><summary>Every pass in milliseconds</summary><table class="every"></table></details>`;
-    this.x = x; const c = this.c = x.querySelector('canvas'); c.onpointermove = e => { this.px = (e.clientX - c.getBoundingClientRect().left) / c.clientWidth; }; c.onpointerleave = () => { this.px = null; }; this.res = this.res || null; this.showWeigh(); this.fresh = true;
+    this.borrow.build(x.querySelector('[data-borrow]')); this.x = x; const c = this.c = x.querySelector('canvas'); c.onpointermove = e => { this.px = (e.clientX - c.getBoundingClientRect().left) / c.clientWidth; }; c.onpointerleave = () => { this.px = null; }; this.res = this.res || null; this.showWeigh(); this.fresh = true;
     x.querySelector('[data-weigh]').onclick = async e => { const b = e.target, box = x.querySelector('.weigh'); if (this.weighing) return; b.disabled = true; const r = await this.weigh((i, n, name) => { box.innerHTML = `<p>${i + 1} of ${n}: without ${esc(name.toLowerCase())}</p>`; }); b.disabled = false; if (r) { this.res = r; this.desk.did('weigh'); } this.showWeigh(); };
   }
   showWeigh() {
@@ -39,7 +40,7 @@ export class Numbers {
   }
   tick() {
     const x = this.x; if (!x?.isConnected) return; if (this.fresh) { this.fresh = false; x.querySelector('.slips').innerHTML = this.slips.length ? this.slips.map(s => `<li>${this.slip(s)}</li>`).join('') : '<li class="none">Change something, and the first receipt will appear here.</li>'; }
-    this.draw(); const a = this.a, v = a.r.views[a.show === 'off' ? 'A' : 'B'], S = v.stats || {}, bw = Object.values(v.bw || {}).reduce((s, q) => s + q, 0), T = this.desk.toys;
+    this.borrow.tick(); this.draw(); const a = this.a, v = a.r.views[a.show === 'off' ? 'A' : 'B'], S = v.stats || {}, bw = Object.values(v.bw || {}).reduce((s, q) => s + q, 0), T = this.desk.toys;
     const rows = [['Draw calls', num(S.draws || 0)], ['Triangles', num((S.tris || 0) + (v.S?.gpu && v.gpuInfo ? v.gpuInfo.kept * 64 : 0))], ['Objects skipped', `${num((S.frustumCulled || 0) + (S.occluded || 0))} of ${num(S.objects || 0)}`], ['Picture size', `${v.w || 0} × ${v.h || 0}`], ['Memory for pictures', `${num(a.r.memory(v) / 1048576)} MB`], ['Data moved for a frame', `${num(bw / 1048576)} MB`], ['Lamps', num(a.scene.nlights)], ['Toys', `${T.list.length}, ${T.list.filter(t => !t.b.still).length} moving`], ['Physics', `${msf(T.ms || 0)} ms`], ['CPU time', `${msf(a.cpu)} ms`], ['Shader programs', num(a.r.pipes.size)], ['Shader rebuilds', num(this.desk.plugs.tries)]]; if (a.r.bvhFrame === a.r.frame) rows.push(['Ray tree', `${msf(a.scene.cpu.bvh)} ms`]);
     x.querySelector('.counts').innerHTML = rows.map(([k, q]) => `<div><dt>${k}</dt><dd>${q}</dd></div>`).join(''); const E = a.r.timer.ema.B || {}, tb = x.querySelector('.every'); if (tb.parentElement.open) tb.innerHTML = (a.r.timer.order.B || []).filter(k => E[k]).map(k => `<tr><td><i style="background:var(--g-${groupOf(k)})"></i>${esc(k)}</td><td>${msf(E[k].ms)}</td></tr>`).join('');
   }
